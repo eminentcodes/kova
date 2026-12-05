@@ -1,0 +1,36 @@
+{
+  "name": "kova-pay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "compile": "node contracts/compile.mjs",
+    "keys": "node scripts/generate-keys.mjs",
+    "deploy": "node --env-file=.env.local contracts/deploy.mjs",
+    "seed": "node --env-file=.env.local scripts/seed-demo.mjs",
+    "verify-merchant": "node --env-file=.env.local scripts/verify-merchant.mjs",
+    "fund-demo": "node --env-file=.env.local scripts/fund-demo.mjs",
+    "smoke": "node --env-file=.env.local scripts/smoke-test.mjs"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.0.1",
+    "@noble/post-quantum": "0.7.1",
+    "next": "15.5.7",
+    "qrcode": "^1.5.4",
+    "react": "19.1.1",
+    "react-dom": "19.1.1",
+    "viem": "2.58.10"
+  },
+  "devDependencies": {
+    "@openzeppelin/contracts": "^5.4.0",
+    "@types/node": "^22.15.0",
+    "@types/qrcode": "^1.5.5",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "solc": "0.8.24",
+    "typescript": "^5.9.3"
+  }
+}
