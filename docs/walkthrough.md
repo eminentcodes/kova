@@ -4,7 +4,7 @@ Kova lets a shop send a bill, not send money. A buyer who opens the shop's link 
 
 ## Before the first sale
 
-The operator deploys the business registry and checkout contracts, configures the signing keys, and funds a relayer wallet with tQDAY from the treasury. That wallet submits customer payments and pays the network fee. If Home says **Awaiting deployment**, the desk can open, but it can't issue payable bills. See the [operator setup](../README.md#quick-start).
+The operator deploys the business verification and checkout contracts, configures the signing keys, and funds a relayer wallet with tQDAY from the treasury. That wallet submits customer payments and pays the network fee. If Home says **Awaiting deployment**, the app can open, but it can't issue payable bills. See the [testnet operator guide](operations.md).
 
 ## From storefront to receipt
 
