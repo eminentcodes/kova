@@ -16,7 +16,7 @@ export async function GET(
       return fail("Enter a valid merchant handle.");
     }
     if (REGISTRY_ADDRESS === "0x0000000000000000000000000000000000000000") {
-      return fail("Contracts are not deployed yet. Run npm run deploy.", 503);
+      return fail("Business profiles are unavailable until checkout is deployed on Aevum.", 503);
     }
 
     const merchant = await getMerchantByHandle(handle);
@@ -38,6 +38,6 @@ export async function GET(
     );
   } catch (error) {
     console.error("[merchants]", error);
-    return fail("Could not read the merchant registry.", 500);
+    return fail("Could not load this business profile. Try again.", 500);
   }
 }

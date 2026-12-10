@@ -40,7 +40,9 @@ function Frame({ children }: { children: ReactNode }) {
     <Suspense fallback={null}><LayerNavigation/></Suspense>
     <a className="wk-skip" href="#counter-content">Skip to content</a>
     {!publicPage && <aside className="wk-rail"><Brand/><nav aria-label="Main navigation">{navItems}</nav><div className="wk-rail-foot"><span className="wk-live-dot"/> Aevum testnet<small>Test funds only</small></div></aside>}
-    <div className="wk-body"><header className="wk-top"><div className={publicPage ? "" : "desk-mobile-brand"}><Brand/></div>{!publicPage && <div className="wk-crumb"><Link href="/app">Merchant desk</Link><Icon name="chevron" size={13}/>{section?.label}</div>}<div className="wk-top-end">{publicPage && <Link href="/app" className="desk-link">Open app<Icon name="northeast" size={15}/></Link>}{needsWallet && <WalletControl/>}</div></header>
+    <div className="wk-body"><header className="wk-top"><div className={publicPage ? "" : "desk-mobile-brand"}><Brand/></div>
+      {section && <nav aria-label="Breadcrumb" className="wk-crumb">{path !== "/app" && <><Link href="/app">Home</Link><Icon name="chevron" size={13}/></>}<span aria-current="page">{section.label}</span></nav>}
+      <div className="wk-top-end">{publicPage && <Link href="/app" className="desk-link">Open app<Icon name="northeast" size={15}/></Link>}{needsWallet && <WalletControl/>}</div></header>
       <main id="counter-content" className="wk-main"><div key={path} className="wk-page">{children}</div></main><footer className="wk-footer"><span>Kova · Aevum testnet</span><a href="https://heydamir.design/unslop" rel="noreferrer" target="_blank">Unslop by Damir Sokolovsky</a></footer>
     </div>{!publicPage && <nav className="desk-dock" aria-label="Mobile navigation">{navItems}</nav>}</div>;
 }

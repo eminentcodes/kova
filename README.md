@@ -8,7 +8,7 @@ Open `/` for the landing page, then choose **Open app** to enter the payment des
 
 | Screen | Route |
 | --- | --- |
-| Payment desk | `/app` |
+| Payments | `/app` |
 | Checkout: enter an amount, review the split, share a payment link or QR | `/app/checkout` |
 | Merchant activity and CSV export | `/app/activity` |
 | Receipt lookup and signed JSON verification | `/app/receipts` |

@@ -22,7 +22,7 @@ export function useFeed(handle: string, revision = 0) {
   return { feed, error };
 }
 export function Ledger({ feed, error, handle, limit }: { feed?: Feed; error: string; handle: string; limit?: number }) {
-  if (!isConfigured) return <Notice>Payment history is unavailable until the Aevum contracts are deployed.</Notice>;
+  if (!isConfigured) return <div className="desk-empty" role="status"><span className="desk-empty-glyph"><Icon name="ticket" size={26}/></span><div><strong>Payment history unavailable</strong><p>Confirmed sales will appear here once checkout is deployed on Aevum.</p></div></div>;
   if (!handle) return <p className="wk-help">Choose a merchant to see its confirmed sales.</p>;
   if (error) return <Notice error>{error}</Notice>;
   if (isConfigured && !feed) return <Notice>Reading payment events…</Notice>;

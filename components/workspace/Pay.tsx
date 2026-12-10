@@ -21,7 +21,7 @@ async function resolve(id:string, fragment:string): Promise<Details> {
   if (!isConfigured) throw new Error("Live checkout is not configured on this site.");
   const {quote,fx} = live;
   const [{merchant},signer,feeBps,status] = await Promise.all([api<{merchant:Merchant}>(`/api/merchants/${live.handle}`),publicClient.readContract({abi:counterAbi,address:CHECKOUT_ADDRESS,functionName:"quoteSigner"}),publicClient.readContract({abi:counterAbi,address:CHECKOUT_ADDRESS,functionName:"feeBps"}),api<{paid:boolean}>(`/api/orders/${id}`)]);
-  if (!merchant.verified || merchant.handle !== live.handle || merchant.payout.toLowerCase() !== quote.merchant.toLowerCase()) throw new Error("The registry does not confirm this payee. Do not pay this bill.");
+  if (!merchant.verified || merchant.handle !== live.handle || merchant.payout.toLowerCase() !== quote.merchant.toLowerCase()) throw new Error("We couldn’t verify who receives this payment. Do not pay this bill.");
   const valid = await verifyTypedData({address:signer,domain:checkoutDomain(),types:orderQuoteTypes,primaryType:"OrderQuote",message:{...quote,amount:BigInt(quote.amount),expiresAt:BigInt(quote.expiresAt)},signature:live.signature});
   if (!valid || hashFxQuote(fx).toLowerCase() !== quote.fxQuoteHash.toLowerCase()) throw new Error("Kova could not verify this quote. Ask the merchant for a fresh code.");
   return {live,paid:status.paid,name:merchant.name,handle:merchant.handle,ngn:fx.ngn,gross:BigInt(quote.amount),bps:Number(feeBps),payout:merchant.payout};

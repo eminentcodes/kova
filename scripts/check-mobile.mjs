@@ -17,6 +17,11 @@ try {
   page.on("pageerror", error=>errors.push(error.message));
   const heading = name=>page.getByRole("heading",{name,exact:true,level:1});
   const button = name=>page.getByRole("button",{name,exact:true});
+  const retiredCopy = /\b(?:desk|registry|workspace|Kova Pay|Link drops?)\b/i;
+  const checkType = async(locator,min,max)=>{
+    const size=await locator.evaluate(element=>parseFloat(getComputedStyle(element).fontSize));
+    assert(size>=min && size<=max,`${page.url()} ${locator}: ${size}px outside ${min}–${max}px`);
+  };
   const noOverflow = async(tab=page)=>assert(await tab.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),new URL(tab.url()).pathname);
   const goto = async path=>assert.equal((await page.goto(origin+path,{waitUntil:"load",timeout:120000})).status(),200,path);
   const arrived = path=>page.waitForURL(url=>url.pathname===path,{waitUntil:"commit",timeout:120000});
@@ -28,12 +33,16 @@ try {
   assert.equal(await page.getByRole("link",{name:/send by link/i}).count(),0);
   assert.equal(await page.locator('#payment-links a[href="/app/checkout"]').count(),1);
   await page.locator(".k-theatre").getByRole("link",{name:"Open app",exact:true}).click(); await arrived("/app");
-  await heading("Payment desk.").waitFor(); const pending=(await page.locator(".wk-mode").innerText())==="Awaiting deployment";
+  await heading("Payments").waitFor(); const pending=(await page.locator(".wk-mode").innerText())==="Awaiting deployment";
   if(pending) {
     const timeout=120000;
     const health=await context.request.get(origin+"/api/health",{timeout}); assert.equal(health.status(),503); assert.equal((await health.json()).reason,"contracts_not_configured");
     for(const path of ["/api/quote","/api/relay/pay"]) assert.equal((await context.request.post(origin+path,{data:{},timeout})).status(),503,path);
     assert.equal((await context.request.get(origin+"/api/receipt?orderId=0x"+"00".repeat(32),{timeout})).status(),503);
+    for(const path of ["/api/merchants/kova_test","/api/merchants/kova_test/payments"]) {
+      const response=await context.request.get(origin+path,{timeout}); assert.equal(response.status(),503,path);
+      assert.doesNotMatch((await response.json()).error,retiredCopy,path);
+    }
   }
   assert(!/lagoscoffee|example receipt/i.test(await page.locator("main").innerText()));
   assert.equal(await page.locator("main input").count(),0);
@@ -43,8 +52,11 @@ try {
   await page.getByRole("link",{name:"New checkout",exact:true}).click(); await arrived("/app/checkout");
   if(pending) assert(await button("Review checkout").isDisabled());
   await button("₦15,000").click();
+  await page.screenshot({path:`${output}/kova-checkout-mobile.png`});
   await page.getByRole("button",{name:/receiving merchant/i}).click();
   const dialog=page.getByRole("dialog"); await dialog.waitFor();
+  await checkType(dialog.getByRole("heading"),18,21); await checkType(dialog.getByLabel("Merchant handle"),16,20);
+  assert.doesNotMatch(await dialog.ariaSnapshot(),retiredCopy);
   const merchant=process.env.KOVA_TEST_MERCHANT || "kova_test";
   await dialog.getByLabel("Merchant handle").fill(merchant); await button("Use merchant").click(); await dialog.waitFor({state:"hidden"});
   if(pending) { assert(await button("Review checkout").isDisabled()); assert.equal(await page.locator(".wk-qr").count(),0); }
@@ -68,8 +80,24 @@ try {
   await goto("/app?merchant=acme_shop"); await heading("New checkout").waitFor(); await page.getByRole("button",{name:/@acme_shop/}).waitFor();
   const paths=["/app","/app/checkout","/app/drops","/app/activity","/app/profile","/app/receipts","/receipt/preview","/claim/preview#amount=20000000&ttl=900","/pay/preview#handle=shop&ngn=15000","/"];
   for(const width of [320,768,1280]) {
-    await page.setViewportSize({width,height:850});
-    for(const path of paths) { await goto(path); await page.locator("h1").waitFor(); await page.evaluate(()=>document.fonts.ready); await noOverflow(); assert(!/\bworkspace\b|\bKova Pay\b|\bLink drops?\b/i.test(await page.locator("body").innerText()),path); }
+    await page.setViewportSize({width,height:width===320 ? 568 : 850});
+    for(const path of paths) {
+      await goto(path); await page.locator("h1").waitFor(); await page.evaluate(()=>document.fonts.ready); await noOverflow();
+      assert.doesNotMatch(`${await page.title()}\n${await page.locator("body").innerText()}`,retiredCopy,path);
+      if(path==="/") continue;
+      await checkType(page.locator("main h1"),26,32);
+      for(const subheading of await page.locator("main h2:visible").all()) await checkType(subheading,18,21);
+      if(path==="/app/checkout") {
+        const amount=page.getByRole("textbox",{name:"Bill amount in naira"}); await checkType(amount,30,40);
+        assert((await amount.boundingBox()).height>=44,"Amount entry lost its tap target");
+      }
+      if(path==="/app" && width===320) {
+        const action=await page.getByRole("link",{name:"New checkout",exact:true}).boundingBox();
+        const recent=await page.getByRole("heading",{name:"Recent payments"}).boundingBox();
+        const dock=await page.getByRole("navigation",{name:"Mobile navigation"}).boundingBox();
+        assert(action.height>=44 && action.y+action.height<=recent.y && recent.y+recent.height<=dock.y,"Checkout and recent payments should fit above mobile navigation");
+      }
+    }
   }
   await page.emulateMedia({reducedMotion:"no-preference"}); await goto("/app"); await page.screenshot({path:`${output}/kova-home-desktop.png`,animations:"disabled"});
   assert.deepEqual(errors,[]);
