@@ -355,10 +355,7 @@ Success:
 { "dropId": "0x...", "status": "claimed", "recipient": "0x...", "txHash": "0x...", "blockNumber": 5127001, "explorer": "..." }
 ```
 
-The secret is a bearer credential. Anyone who has the link can choose their own
-recipient and sign for it; that is the product behavior. The recipient
-signature still prevents a compromised relayer from redirecting an honest
-claim. Do not put the secret in analytics, referrer headers, or server logs.
+The signature binds the recipient for that claim. It does not reserve the transfer for a named person: anyone with the private link can claim it until settlement. The relayer receives the secret and must be trusted with it. Keep the secret out of analytics, referrer headers and server logs.
 
 ### 6. `POST /api/linkdrops/:id/refund`
 

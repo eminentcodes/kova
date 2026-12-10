@@ -339,7 +339,7 @@ sequenceDiagram
   L-->>C: Full amount
 ```
 
-The recipient signs an EIP-712 claim intent. The relayer submits it. The recipient needs zero gas. The signature binds the recipient, so the relayer cannot redirect the funds.
+The recipient signs an EIP-712 claim intent and the relayer pays the gas. That signature binds the recipient for this submission. The link remains a bearer credential until settlement, and the relayer must be trusted with its secret.
 
 ### 3.4 Refund
 

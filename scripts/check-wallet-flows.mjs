@@ -62,7 +62,12 @@ async function exercise(browser,origin,fixture,restartAt) {
   const {chain,client,test,operator,payer,sender,recipient,treasury,transfer,balance,writeRegistry}=fixture;
   const errors=[], handle="wallet_shop", name="Wallet Test Shop";
   const tab=account=>walletPage(browser,origin,account,fixture,errors);
-  const goto=async(page,path)=>{ const url=new URL(path,origin); assert.equal(url.origin,origin); assert.equal((await page.goto(url.href)).status(),200); };
+  const goto=async(page,path)=>{
+    const previous=new URL(page.url()), url=new URL(path,origin); assert.equal(url.origin,origin);
+    const response=await page.goto(url.href);
+    if(response) assert.equal(response.status(),200);
+    else assert(previous.origin===origin && previous.pathname===url.pathname && previous.search===url.search && page.url()===url.href,"Expected a same-document navigation");
+  };
   const shop=await tab(operator); await goto(shop,"/app/merchants?panel=register");
   let sheet=shop.getByRole("dialog"); await sheet.getByLabel("Business name").fill(name); await sheet.getByLabel("New handle").fill(handle);
   await sign(shop,"Register merchant"); await sheet.getByText(/Registered\. Operator verification is pending/).waitFor();
@@ -83,7 +88,7 @@ async function exercise(browser,origin,fixture,restartAt) {
   await button(customer,"Inspect seal").click(); await button(customer,"Test an edited copy").click(); await customer.getByText(/Edited copy rejected:/).waitFor();
   await button(customer,"Restore original").click(); await button(customer,"Close").click(); await customer.getByText("Receipt seal verified.",{exact:true}).waitFor();
   await goto(customer,"/app/receipts?panel=verify"); sheet=customer.getByRole("dialog"); await sheet.getByLabel("Sealed receipt JSON").fill(JSON.stringify(sealed)); await button(sheet,"Verify seal").click(); await sheet.getByText(/Seal verified against Kova/).waitFor();
-  await goto(customer,"/app/receipts?panel=find"); await sheet.getByLabel("Find by").selectOption("order"); await sheet.getByLabel("Order ID").fill(quote.orderId); await button(sheet,"Find receipt").click(); await customer.getByText("Receipt seal verified.",{exact:true}).waitFor();
+  await goto(customer,"/app/receipts?panel=find"); await sheet.getByRole("combobox").selectOption("order"); await sheet.getByRole("textbox",{name:"Order ID",exact:true}).fill(quote.orderId); await button(sheet,"Find receipt").click(); await customer.getByText("Receipt seal verified.",{exact:true}).waitFor();
   await goto(shop,"/app/activity?panel=merchant"); sheet=shop.getByRole("dialog"); await sheet.getByLabel("Merchant handle").fill(handle); await button(sheet,"Show payments").click();
   const csv=await download(shop,"Export CSV"); assert(csv.includes(`${quote.orderId},${sealed.receipt.txHash},`) && csv.includes(`,${gross},${fee},${gross-fee}`));
   console.log("PASS: wallet connect and network switch, merchant registration and verification, live FX quote, QR and clipboard, signed payment, fee split, receipt seals and downloads, order lookup and activity CSV");
@@ -97,6 +102,7 @@ async function exercise(browser,origin,fixture,restartAt) {
   const first=await send(); await goto(recipientPage,"/app/drops"); await button(recipientPage,"Check an existing link").click(); sheet=recipientPage.getByRole("dialog"); await sheet.getByLabel("Private link or public ID").fill(first.pathname.split("/").at(-1)); await button(sheet,"Check status").click(); await recipientPage.getByText(/public ID only shows status/).waitFor();
   await goto(recipientPage,first.href); await sign(recipientPage,"Sign claim"); await recipientPage.getByText("Claimed",{exact:true}).waitFor();
   assert.equal(await balance(recipient.address),20_000_000n); assert.equal(await balance(transfer),0n);
+  console.log("PASS: funded transfer, status by public ID, recipient-signed private claim and recipient balance");
   const second=await send(); const state=await checked(await senderPage.request.get(origin+"/api/linkdrops/"+second.pathname.split("/").at(-1)));
   const stamp=state.drop.expiresAt+3; await test.setNextBlockTimestamp({timestamp:BigInt(stamp)}); await test.mine({blocks:1});
   await restartAt(stamp); await senderPage.clock.setFixedTime(new Date(stamp*1000)); await goto(senderPage,second.pathname);
@@ -128,6 +134,10 @@ export async function checkWalletFlows(fixture) {
     await symlink(join(root,"node_modules"),join(directory,"node_modules"),process.platform==="win32"?"junction":"dir"); linked=true;
     const build=spawn(process.execPath,[next,"build"],{cwd:directory,env,stdio:"inherit",windowsHide:true}); assert.equal((await once(build,"exit"))[0],0,"Wallet-test production build failed");
     await start(); browser=await chromium.launch({executablePath:process.env.KOVA_CHROME||undefined}); await exercise(browser,origin,fixture,start);
-  } catch(error) { throw new Error(String(error.message).replace(/0x[\da-f]{64,}/gi,"[redacted]")); }
+  } catch(error) {
+    const redact=value=>String(value).replace(/0x[\da-f]{64,}/gi,"[redacted]");
+    if(error instanceof Error) {error.message=redact(error.message);error.stack=redact(error.stack||error.message);throw error;}
+    throw new Error(redact(error));
+  }
   finally { try {await browser?.close(); await stop();}finally{assert.equal(dirname(await realpath(directory)),parent);assert(basename(directory).startsWith("wallet-e2e-"));if(linked)await unlink(join(directory,"node_modules"));await rm(directory,{recursive:true,force:true,maxRetries:3});} }
 }

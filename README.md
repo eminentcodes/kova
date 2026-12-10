@@ -150,8 +150,7 @@ ABIs are written to `lib/abi/` and full artifacts to `contracts/out/`.
 - The merchant quote is signed by Kova and verified by the contract; the
   relayer cannot swap merchant or amount.
 - `KovaCheckout` checks the registry's verified flag before accepting a payment.
-- Link-drop claims require a recipient signature, so a compromised relayer
-  cannot redirect an honest claim.
+- The app requires a recipient signature for claims. The private link is a bearer credential: until settlement, trust anyone who receives it, including the relayer.
 - Refunds require a sender signature and only work after expiry.
 - Receipts are rebuilt from chain events, canonicalized, hashed with SHA-256,
   and signed with ML-DSA-65. Verification pins Kova's published public key.
