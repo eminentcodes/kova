@@ -1,5 +1,7 @@
 # Kova Pay: Project Plan
 
+**Historical design.** The current merchant product issues bills by link or QR. The treasury funds checkout gas; new personal transfers are retired. New deployments need the registry and checkout only. See [current implementation](README.md) for operational instructions.
+
 **Event:** Aevum Builder Challenge #1, hosted by QDay  
 **Deadline:** 11 December 2026, 08:00 UTC (09:00 Lagos)  
 **Build window:** 16 November to 11 December 2026. We have 6 days left.  

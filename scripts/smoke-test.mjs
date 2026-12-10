@@ -28,8 +28,6 @@ const required = [
   "RELAYER_PRIVATE_KEY",
   "QUOTE_SIGNER_PRIVATE_KEY",
   "DEMO_PAYER_PRIVATE_KEY",
-  "DEMO_SENDER_PRIVATE_KEY",
-  "DEMO_RECIPIENT_PRIVATE_KEY",
   "PQC_SECRET_KEY_BASE64",
   "PQC_PUBLIC_KEY_BASE64",
 ];
@@ -43,14 +41,11 @@ for (const key of required) {
 const publicClient = readClient();
 const registryArtifact = art("KovaRegistry");
 const checkoutArtifact = art("KovaCheckout");
-const linkDropArtifact = art("KovaLinkDrop");
 
 const { account: relayer, client: relayerWallet } = signerClient(process.env.RELAYER_PRIVATE_KEY);
 const operator = privateKeyToAccount(process.env.OPERATOR_PRIVATE_KEY);
 const quoteSigner = privateKeyToAccount(process.env.QUOTE_SIGNER_PRIVATE_KEY);
 const payer = privateKeyToAccount(process.env.DEMO_PAYER_PRIVATE_KEY);
-const sender = privateKeyToAccount(process.env.DEMO_SENDER_PRIVATE_KEY);
-const recipient = privateKeyToAccount(process.env.DEMO_RECIPIENT_PRIVATE_KEY);
 
 const erc20 = [
   { type: "function", name: "balanceOf", stateMutability: "view", inputs: [{ name: "a", type: "address" }], outputs: [{ type: "uint256" }] },
@@ -96,21 +91,6 @@ const authorizationTypes = {
     { name: "nonce", type: "bytes32" },
   ],
 };
-const claimTypes = {
-  Claim: [
-    { name: "dropId", type: "bytes32" },
-    { name: "secretHash", type: "bytes32" },
-    { name: "recipient", type: "address" },
-    { name: "validUntil", type: "uint64" },
-  ],
-};
-const linkDropDomain = {
-  name: "KovaLinkDrop",
-  version: "1",
-  chainId: deployment.chainId,
-  verifyingContract: deployment.linkDrop,
-};
-
 function nonceFor(verifyingContract, id) {
   return keccak256(
     encodeAbiParameters(
@@ -169,26 +149,20 @@ if (!merchant.verified) {
 const operatorGas = await publicClient.getBalance({ address: operator.address });
 const relayerGas = await publicClient.getBalance({ address: relayer.address });
 const payerUsd = await usdBalance(payer.address);
-const senderUsd = await usdBalance(sender.address);
 
 console.log("Kova core smoke test");
 console.log(`Chain:      ${deployment.chainId}`);
 console.log(`Checkout:   ${deployment.checkout}`);
-console.log(`LinkDrop:   ${deployment.linkDrop}`);
 console.log(`Merchant:   @${merchant.handle} (${merchant.name})`);
 console.log(`Operator:   ${formatEther(operatorGas)} tQDAY`);
 console.log(`Relayer:    ${formatEther(relayerGas)} tQDAY`);
 console.log(`Payer:      ${formatUnits(payerUsd, 6)} tUSD8, ${payer.address}`);
-console.log(`Sender:     ${formatUnits(senderUsd, 6)} tUSD8, ${sender.address}`);
-console.log(`Recipient:  ${recipient.address} (needs no gas)`);
 
 const minPayer = parseUnits(process.env.SMOKE_PAYER_USD || "10", 6);
-const minSender = parseUnits(process.env.SMOKE_SENDER_USD || "20", 6);
 const problems = [];
 if (relayerGas === 0n) problems.push("Relayer has no tQDAY for gas.");
 if (operatorGas === 0n) problems.push("Operator has no tQDAY.");
 if (payerUsd < minPayer) problems.push(`Payer needs at least ${formatUnits(minPayer, 6)} tUSD8.`);
-if (senderUsd < minSender) problems.push(`Sender needs at least ${formatUnits(minSender, 6)} tUSD8.`);
 
 if (problems.length) {
   for (const problem of problems) console.error(`- ${problem}`);
@@ -261,71 +235,6 @@ const paidPayer = paymentRecord.payer ?? paymentRecord[0];
 if (paidPayer.toLowerCase() !== payer.address.toLowerCase()) {
   throw new Error("Checkout payment was not recorded for the payer.");
 }
-
-const dropAmount = parseUnits("20", 6);
-const dropId = toHex(randomBytes(32));
-const secret = toHex(randomBytes(32));
-const secretHash = keccak256(secret);
-const dropExpiry = BigInt(now + 3600);
-const dropNonce = nonceFor(deployment.linkDrop, dropId);
-const dropSignature = await sender.signTypedData({
-  domain: tusd8Domain,
-  types: authorizationTypes,
-  primaryType: "ReceiveWithAuthorization",
-  message: {
-    from: sender.address,
-    to: deployment.linkDrop,
-    value: dropAmount,
-    validAfter,
-    validBefore: BigInt(now + 900),
-    nonce: dropNonce,
-  },
-});
-const dropSig = split(dropSignature);
-await send("link drop create", {
-  address: deployment.linkDrop,
-  abi: linkDropArtifact.abi,
-  functionName: "createWithAuthorization",
-  args: [
-    dropId,
-    sender.address,
-    dropAmount,
-    dropExpiry,
-    secretHash,
-    validAfter,
-    BigInt(now + 900),
-    dropSig.v,
-    dropSig.r,
-    dropSig.s,
-  ],
-});
-const claimValidUntil = BigInt(Math.min(now + 600, Number(dropExpiry)));
-const claimSignature = await recipient.signTypedData({
-  domain: linkDropDomain,
-  types: claimTypes,
-  primaryType: "Claim",
-  message: {
-    dropId,
-    secretHash,
-    recipient: recipient.address,
-    validUntil: claimValidUntil,
-  },
-});
-await send("link drop claim", {
-  address: deployment.linkDrop,
-  abi: linkDropArtifact.abi,
-  functionName: "claimWithSignature",
-  args: [dropId, secret, recipient.address, claimValidUntil, claimSignature],
-});
-
-const dropRecord = await publicClient.readContract({
-  address: deployment.linkDrop,
-  abi: linkDropArtifact.abi,
-  functionName: "drops",
-  args: [dropId],
-});
-const claimed = dropRecord.claimed ?? dropRecord[4];
-if (!claimed) throw new Error("Link drop was not claimed.");
 
 const feeBps = await publicClient.readContract({
   address: deployment.checkout,

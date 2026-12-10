@@ -38,6 +38,7 @@ export const explorerTx = (hash: string) => `https://explorer-test.qday.info/tx/
 export const explorerAddress = (address: string) =>
   `https://explorer-test.qday.info/address/${address}`;
 
-export const isConfigured = [REGISTRY_ADDRESS, CHECKOUT_ADDRESS, LINKDROP_ADDRESS].every(
+export const isConfigured = [REGISTRY_ADDRESS, CHECKOUT_ADDRESS].every(
   (address) => isAddress(address) && address.toLowerCase() !== zeroAddress,
 );
+export const hasLegacyTransfers = isAddress(LINKDROP_ADDRESS) && LINKDROP_ADDRESS.toLowerCase() !== zeroAddress;

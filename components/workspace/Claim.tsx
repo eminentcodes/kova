@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Hex } from "viem";
 import { useWallet } from "@/components/WalletProvider";
-import { CHAIN_ID, LINKDROP_ADDRESS, explorerTx, isConfigured } from "@/lib/chain";
+import { CHAIN_ID, LINKDROP_ADDRESS, explorerTx, hasLegacyTransfers } from "@/lib/chain";
 import { formatDate } from "@/lib/format";
 import { claimTypes, linkDropDomain, linkDropSecretHash, refundTypes } from "@/lib/quote";
 import type { LinkDrop } from "@/lib/types";
@@ -17,7 +17,7 @@ export default function Claim({id}:{id:string}) {
   const [state,setState]=useState<State>(),[secret,setSecret]=useState<Hex>(),[error,setError]=useState(""),[tx,setTx]=useState<Hex>(),[retry,setRetry]=useState(0);
   useEffect(()=>{if(fragment===null)return;const controller=new AbortController();setState(undefined);setError("");setSecret(undefined);setTx(undefined);
     if(id==="preview"){setError("This was a preview link. No funds were deposited or can be claimed.");return;}
-    if(!hexId(id) || !isConfigured){setError(hexId(id)?"Transfers are not connected on this site.":"Invalid claim link ID.");return;}
+    if(!hexId(id) || !hasLegacyTransfers){setError(hexId(id)?"Transfers are not connected on this site.":"Invalid claim link ID.");return;}
     if(hexId(fragment))setSecret(fragment);
     api<State>(`/api/linkdrops/${id}`,undefined,controller.signal).then(result=>{if(result.chainId!==CHAIN_ID || result.linkDrop.toLowerCase()!==LINKDROP_ADDRESS.toLowerCase() || result.drop.dropId.toLowerCase()!==id.toLowerCase())throw new Error("This link belongs to another deployment.");if(!controller.signal.aborted)setState(result);}).catch(reason=>{if(!controller.signal.aborted)setError(messageOf(reason));});return()=>controller.abort();
   },[id,retry,fragment]);

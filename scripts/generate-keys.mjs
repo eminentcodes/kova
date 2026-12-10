@@ -38,8 +38,6 @@ const operator = ensureAccount("OPERATOR_PRIVATE_KEY");
 const relayer = ensureAccount("RELAYER_PRIVATE_KEY");
 const quoteSigner = ensureAccount("QUOTE_SIGNER_PRIVATE_KEY");
 const payer = ensureAccount("DEMO_PAYER_PRIVATE_KEY");
-const sender = ensureAccount("DEMO_SENDER_PRIVATE_KEY");
-const recipient = ensureAccount("DEMO_RECIPIENT_PRIVATE_KEY");
 const merchant1 = ensureAccount("DEMO_MERCHANT_1_PRIVATE_KEY");
 const merchant2 = ensureAccount("DEMO_MERCHANT_2_PRIVATE_KEY");
 const merchant3 = ensureAccount("DEMO_MERCHANT_3_PRIVATE_KEY");
@@ -59,14 +57,12 @@ setIfMissing("NEXT_PUBLIC_RPC_URL", "https://rpc-test.qday.info");
 setIfMissing("NEXT_PUBLIC_CHAIN_ID", "44005");
 setIfMissing("NEXT_PUBLIC_TUSD8_ADDRESS", "0x456569838f1d43009A91ebA4263147Afd7233483");
 setIfMissing("RELAYER_DAILY_TX_LIMIT", "500");
-setIfMissing("MAX_LINK_DROP_USD", "10000");
+setIfMissing("RELAYER_GAS_TARGET", "0.02");
 setIfMissing("TREASURY_ADDRESS", operator.address);
 setIfMissing("VERIFIER_ADDRESS", operator.address);
 env.set("RELAYER_ADDRESS", relayer.address);
 env.set("NEXT_PUBLIC_QUOTE_SIGNER_ADDRESS", quoteSigner.address);
 env.set("DEMO_PAYER_ADDRESS", payer.address);
-env.set("DEMO_SENDER_ADDRESS", sender.address);
-env.set("DEMO_RECIPIENT_ADDRESS", recipient.address);
 env.set("DEMO_MERCHANT_1_ADDRESS", merchant1.address);
 env.set("DEMO_MERCHANT_2_ADDRESS", merchant2.address);
 env.set("DEMO_MERCHANT_3_ADDRESS", merchant3.address);
@@ -91,16 +87,12 @@ PQC_KEY_ID=kova-2026-12
 PQC_PUBLIC_KEY_BASE64=
 PQC_SECRET_KEY_BASE64=
 RELAYER_DAILY_TX_LIMIT=500
-MAX_LINK_DROP_USD=10000
+RELAYER_GAS_TARGET=0.02
 DEMO_PAYER_PRIVATE_KEY=
-DEMO_SENDER_PRIVATE_KEY=
-DEMO_RECIPIENT_PRIVATE_KEY=
 DEMO_MERCHANT_1_PRIVATE_KEY=
 DEMO_MERCHANT_2_PRIVATE_KEY=
 DEMO_MERCHANT_3_PRIVATE_KEY=
 DEMO_PAYER_ADDRESS=
-DEMO_SENDER_ADDRESS=
-DEMO_RECIPIENT_ADDRESS=
 DEMO_MERCHANT_1_ADDRESS=
 DEMO_MERCHANT_2_ADDRESS=
 DEMO_MERCHANT_3_ADDRESS=
@@ -114,10 +106,8 @@ console.log(`Operator / deployer / verifier: ${operator.address}`);
 console.log(`Relayer:                        ${relayer.address}`);
 console.log(`Quote signer:                   ${quoteSigner.address}`);
 console.log(`Demo payer:                     ${payer.address}`);
-console.log(`Demo link sender:               ${sender.address}`);
-console.log(`Demo recipient:                 ${recipient.address}`);
 console.log(`Merchant payouts:               ${merchant1.address}, ${merchant2.address}, ${merchant3.address}`);
 console.log("");
 console.log("Next:");
 console.log(gasFundingHelp(operator.address));
-console.log("Once the operator has tQDAY, run npm run deploy. Fund the relayer with tQDAY before accepting payments.");
+console.log("Once the operator has tQDAY, run npm run deploy. Preview treasury funding with npm run treasury:gas before accepting payments.");

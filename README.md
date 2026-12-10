@@ -1,27 +1,21 @@
 # Kova
 
-Checkout and private transfers in tUSD8 on QDay Aevum Testnet.
-
-Kova lets a merchant price a bill in naira, settle in tUSD8, and hand the
-customer a verifiable receipt without asking the customer to hold tQDAY.
-It also lets anyone send a claim link through WhatsApp or SMS; the recipient
-claims the full amount without gas. Every merchant payment resolves a
-human-readable handle from an on-chain registry before money moves, and every
-receipt is sealed with ML-DSA-65.
+Kova is a merchant checkout for naira-priced bills on QDay Aevum Testnet. A shop shares a payment link or displays its QR code. Both open the same signed bill for the same verified business. The customer authorizes the tUSD8 amount; a treasury-funded relayer pays the tQDAY network fee. The merchant and customer can verify the resulting ML-DSA-65 receipt.
 
 Open `/` for the landing page, then choose **Open app** to enter the payment desk. Run `npm install` and `npm run dev` to serve it locally.
+
+[Walk through a sale](docs/walkthrough.md) from setting up a shop to checking what reached its wallet.
 
 | Screen | Route |
 | --- | --- |
 | Payment desk | `/app` |
-| Checkout: enter an amount, review the split, share a QR | `/app/checkout` |
-| Send by link: review, share privately, or check status | `/app/drops` |
+| Checkout: enter an amount, review the split, share a payment link or QR | `/app/checkout` |
 | Merchant activity and CSV export | `/app/activity` |
 | Receipt lookup and signed JSON verification | `/app/receipts` |
-| Merchant registry lookup and registration | `/app/merchants` |
-| Customer checkout, claim or refund, receipt | `/pay/[id]`, `/claim/[id]`, `/receipt/[id]` |
+| Profile: register a business, check verification and payout wallet | `/app/profile` |
+| Customer checkout and receipt | `/pay/[id]`, `/receipt/[id]` |
 
-With no deployment configured, Checkout and Send by link cannot issue links. The desk shows the deployment state instead of example balances, merchants or receipts. The landing-page illustrations are examples, not transaction history. Testnet operation requires the deployed contract addresses at build time and the server keys described below. Use an injected EVM wallet for signing.
+With no deployment configured, Checkout cannot issue bills. The desk shows the deployment state instead of example balances, merchants or receipts. The landing-page illustrations are examples, not transaction history. Testnet operation requires the deployed contract addresses at build time and the server keys described below. Use an injected EVM wallet for signing.
 
 ## Status
 
@@ -30,7 +24,7 @@ Implemented and verified locally:
 - Shanghai-safe contracts compile with `solc 0.8.24` and `viaIR`.
 - `scripts/check-shanghai.mjs` rejects Cancun opcodes in deployed bytecode.
 - Signed merchant quotes, 0.5% checkout fee split, EIP-3009 payment relay.
-- Gasless link-drop create, recipient-signed claim, and sender-signed refund.
+- Treasury-funded payment relay with no fallback to charging customers gas.
 - On-chain merchant lookup and verification.
 - ML-DSA-65 receipt sealing and pinned-key verification.
 - Key generation, merchant seeding, funding, and end-to-end smoke scripts.
@@ -38,7 +32,7 @@ Implemented and verified locally:
 
 On December 10, 2026, the deployment script ran on a private fork of Aevum at block `5329569`. All three contracts had bytecode, and the configured token, owners, registry, fee, treasury, quote signer and claim relayer matched the contract reads. The rehearsal used disposable wallets and sent no public transactions.
 
-The public testnet deployment still needs faucet tQDAY in the operator wallet. `npm run deploy` writes `deployments/aevum.json` after the contracts and relayer setup are confirmed.
+The public testnet deployment still needs faucet tQDAY in the operator wallet. `npm run deploy` writes `deployments/aevum.json` after deploying the registry and checkout. New deployments do not include personal transfers.
 
 ## Network
 
@@ -70,18 +64,17 @@ charges a fee; the customer and recipient do not hold tQDAY to pay it.
 5. `GET /api/receipt?tx=...` rebuilds a receipt from the event and seals it
    with ML-DSA-65.
 
-### Send by link
+### Funding sponsored bills
 
-1. `POST /api/linkdrops/prepare` creates a drop id, secret, expiry, and EIP-3009
-   typed data. The claim link keeps the secret in the URL fragment.
-2. The sender signs the authorization; `POST /api/linkdrops` sends the relayer
-   transaction that escrows tUSD8.
-3. The recipient opens the link, calls `POST /api/linkdrops/:id/claim-intent`,
-   and signs the short-lived claim intent.
-4. `POST /api/linkdrops/:id/claim` verifies the secret and recipient signature,
-   then the relayer submits `claimWithSignature`. The recipient pays no gas.
-5. After expiry, the sender can sign a refund intent and the relayer submits
-   `refundWithSignature`.
+The checkout fee (default 0.5% of the bill in tUSD8) comes out of merchant proceeds. It cannot pay a native network fee. Keep tQDAY in the treasury and pre-fund a separate, limited-balance relayer. Kova never uses the treasury signing key to handle a customer request.
+
+After deployment, `npm run treasury:gas` reads the treasury address from the checkout contract and previews the shortfall to `RELAYER_GAS_TARGET` (default 0.02 tQDAY). Transfer that amount from the treasury wallet to the displayed relayer, or run `npm run treasury:gas -- --send` **only if the operator wallet is the treasury**. The command verifies the chain and token and sends only the shortfall. Never put a separate treasury signing key in the web app.
+
+Kova checks sponsorship before issuing a quote and before the customer signs. The preflight requires a reserve for 250,000 gas units at the current gas price; the relay then estimates the actual signed payment before broadcasting. If funding or the relay budget runs out, checkout returns 503 rather than asking the customer for tQDAY. Testnet settlement is in tUSD8, not USDT or a withdrawable naira bank balance.
+
+### Historical transfer links
+
+New personal transfers are retired. Both creation endpoints return HTTP 410 without signing or sending a transaction. `/app/drops` returns to the desk. Existing `/claim/[id]` links can still show status, claim, or refund expired funds on the original deployment when its `NEXT_PUBLIC_LINKDROP_ADDRESS` and relayer are configured. This address is not required for merchant checkout.
 
 The full request and response contract is in [docs/api.md](docs/api.md).
 
@@ -111,11 +104,9 @@ Once the operator has tQDAY, run:
 npm run deploy
 ```
 
-After deployment, restart the local server or rebuild the hosted app so it uses the new addresses. Fund the relayer with testnet tQDAY. Register a business you control in **Merchants**, verify its handle with `npm run verify-merchant -- <handle> true`, then choose that handle in Checkout. The payer needs test tUSD8. No demo merchants are required. `npm run seed`, `npm run fund-demo` and `npm run smoke` are optional operations for dedicated test wallets, not deployment steps.
+After deployment, restart the local server or rebuild the hosted app so it uses the new addresses. Fund the relayer from the treasury as described above. Register a business you control in **Profile**, verify its handle with `npm run verify-merchant -- <handle> true`, then choose that handle in Checkout. The payer needs test tUSD8. No demo merchants are required. `npm run seed`, `npm run fund-demo` and `npm run smoke` are optional operations for dedicated test wallets, not deployment steps.
 
-`npm run fund-demo` tops up the relayer with tQDAY and sends tUSD8 to the demo
-payer and sender from the operator (or `DEMO_FUNDER_PRIVATE_KEY`). If the
-operator has no tUSD8, fund it from the QDay faucet first.
+`npm run fund-demo` funds only the disposable demo payer with tUSD8 from the operator (or `DEMO_FUNDER_PRIVATE_KEY`). It does not top up the relayer or create a demo sale.
 
 Useful checks:
 
@@ -168,6 +159,7 @@ transactions and pay gas; it cannot change signed payment terms. See
 - OpenZeppelin 5.6's `EIP712` imports `Bytes.sol`, which uses `mcopy`. Kova uses
   a local EIP-712 base instead.
 - Signed quotes use [ExchangeRate-API](https://www.exchangerate-api.com)’s published daily USD/NGN reference rate, with the observation timestamp included in the signed FX data. The server refuses to quote if it has no usable rate less than 48 hours old. There is no fixed-rate fallback. tUSD8 is a test dollar, not a redeemable USD balance.
+- On Windows, if Node cannot establish the HTTPS connection to the rate feed, the server retries that same URL using Windows’ built-in HTTPS client (`curl.exe`). Both paths apply the same currency and freshness checks.
 - Event reads use 1,000-block chunks because of the Aevum RPC limit.
 - The activity view reads at most 20 payments from the most recent 5,000 blocks;
   its totals are for the displayed payments, not lifetime balances.

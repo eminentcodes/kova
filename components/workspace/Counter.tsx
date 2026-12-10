@@ -7,7 +7,7 @@ import { ngnMoney, secondsLabel } from "@/lib/format";
 import type { QuoteResponse } from "@/lib/types";
 import { api, billPath, cleanHandle, handlePattern, receiptPath, validBill } from "@/lib/workspace";
 import Settlement from "./Settlement";
-import { CopyLink, Icon, ModeTag, Notice, useClock, useJob } from "./Ui";
+import { ShareBill, Icon, ModeTag, Notice, useClock, useJob } from "./Ui";
 import { ActionRow, FlowScreen, Sheet, useLayer } from "./Layers";
 import { AmountEntry } from "./AmountEntry";
 import { selectMerchant, useMerchantScope } from "./MerchantScope";
@@ -39,7 +39,7 @@ function ScanBill({ bill, reset }: {bill:Bill; reset:()=>void}) {
   },[bill.live]);
   return <div className="desk-paper desk-share wk-stack"><div className="desk-paper-head"><span>{paid ? "Bill paid" : "Customer checkout"}</span><ModeTag/></div>
     {paid && bill.live ? <Link className="wk-btn primary" href={receiptPath(bill.live.quote.orderId,bill.live.fx,true)}>View sealed receipt<Icon name="ticket"/></Link> : expired ? <Notice>Quote expired. This code can no longer be used.</Notice> : <>{qr && qr !== "error" && <img className="wk-qr" src={qr} width="340" height="340" alt="Scan to open this checkout"/>}{qr === "error" && <Notice>Use the checkout link instead of the QR code.</Notice>}
-    {time ? <div className="wk-note">Waiting for payment · <span role="timer">{secondsLabel(remaining)} left</span></div> : <Notice>Checking quote expiry…</Notice>}<div className="wk-actions"><a className="wk-btn primary" href={bill.url} target="_blank" rel="noreferrer">Open checkout<Icon name="northeast"/></a><CopyLink value={bill.url}/></div></>}
+    {time ? <div className="wk-note">Waiting for payment · <span role="timer">{secondsLabel(remaining)} left</span></div> : <Notice>Checking quote expiry…</Notice>}<p className="wk-help">Show the QR in person or send this bill to your customer. Both open the same checkout.</p><div className="wk-actions"><ShareBill url={bill.url} merchant={bill.live.merchant.name}/><a className="wk-btn quiet" href={bill.url} target="_blank" rel="noreferrer">Open checkout<Icon name="northeast"/></a></div></>}
     {statusError && <Notice error>Payment status is unavailable. Check Activity before creating another bill.</Notice>}<button className="wk-text-link" type="button" onClick={reset}>Start another bill</button></div>;
 }
 
@@ -64,7 +64,7 @@ export default function Counter({ initialHandle }: {initialHandle:string}) {
   return <FlowScreen title={stage === "share" ? "Share checkout" : stage === "review" ? "Review checkout" : "New checkout"} context="Checkout" back={stage === "entry" ? undefined : step.close}>
     {stage === "share" && bill ? <ScanBill bill={bill} reset={reset}/> : stage === "review" && bill ? <div className="wk-stack"><div className="desk-review-head"><span><Icon name="shop"/>@{handle}</span><b>{ngnMoney(naira)}</b></div>
       <Settlement gross={BigInt(bill.live.quote.amount)} bps={bill.live.feeBps} fx={bill.live.fx}/>
-      <button className="wk-btn primary desk-wide" onClick={()=>step.show("share")}><Icon name="qr"/>Show checkout QR</button></div> : <AmountEntry currency="NGN" amount={naira} onChange={value=>{setBill(undefined);setNaira(value);}} presets={[5000,15000,30000]} submit={()=>void job.run(create)} busy={job.busy} error={job.error && <Notice error>{job.error}</Notice>}>
+      <button className="wk-btn primary desk-wide" onClick={()=>step.show("share")}><Icon name="qr"/>Get payment link and QR</button></div> : <AmountEntry currency="NGN" amount={naira} onChange={value=>{setBill(undefined);setNaira(value);}} presets={[5000,15000,30000]} submit={()=>void job.run(create)} busy={job.busy} error={job.error && <Notice error>{job.error}</Notice>}>
       <ActionRow icon="shop" title={handle ? `@${handle}` : "Choose a merchant"} detail="Receiving merchant · tap to change" onClick={()=>{setEditedHandle(handle);setHandleError("");panel.show("merchant");}}/></AmountEntry>}
     {panel.layer === "merchant" && <Sheet title="Receiving merchant" onClose={panel.close}><form className="wk-stack" onSubmit={event=>{event.preventDefault();const normalized=cleanHandle(editedHandle);if(!handlePattern.test(normalized)){setHandleError("Use 3–32 letters, numbers or underscores.");return;}setHandle(normalized);setBill(undefined);panel.close();}}><label className="wk-field">Merchant handle<input required autoCapitalize="none" autoComplete="off" spellCheck={false} maxLength={33} value={editedHandle} onChange={event=>setEditedHandle(event.target.value)}/></label>{handleError && <Notice error>{handleError}</Notice>}<button className="wk-btn primary">Use merchant</button></form></Sheet>}
   </FlowScreen>;

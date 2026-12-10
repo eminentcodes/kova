@@ -22,7 +22,7 @@ units** unless the field says `amountNgn`. `10.00 tUSD8` is `"10000000"`.
 Never send JavaScript numbers for token amounts.
 
 The browser wallet signs typed data. It never sends a transaction for checkout
-or claims. Kova's relayer submits the transaction and pays tQDAY.
+or claims. Kova’s treasury funds a relayer that submits the transaction and pays tQDAY. For merchant bills, call `GET /api/relay/pay` immediately before requesting a signature. A 200 response contains `{ "available": true }`; 503 means do not ask the customer to sign. Issuing a quote and submitting a payment also check the sponsor. An outage never switches checkout to a customer-paid transaction.
 
 ## Error shape
 
@@ -37,10 +37,10 @@ Common status codes:
 - `403` invalid authorization or unverified merchant.
 - `404` unknown merchant, order, or link drop.
 - `409` already paid, already claimed, already refunded, or duplicate in flight.
-- `410` link drop expired.
+- `410` new personal transfers retired, or historical transfer expired.
 - `429` rate limited.
 - `500` relay or chain failure. The message is safe to show.
-- `503` contracts are not deployed or the relayer key is missing.
+- `503` contracts, treasury gas sponsorship, or another required service are unavailable.
 
 ---
 
@@ -209,7 +209,7 @@ so a receipt signed with an attacker's key is rejected.
 
 ---
 
-## Gasless link drop
+## Historical transfers (recovery only)
 
 The link has two parts: `dropId` (public) and `secret` (bearer secret). Put the
 secret in the URL fragment, never in a query string or server log:
@@ -221,74 +221,9 @@ secret in the URL fragment, never in a query string or server log:
 The fragment is not sent to the server when the page loads. The claim screen
 reads it and sends it once to the claim endpoint.
 
-### 1. `POST /api/linkdrops/prepare`
+`POST /api/linkdrops/prepare` and `POST /api/linkdrops` return HTTP 410. Neither creates a link nor submits a transaction. The remaining endpoints exist only to recover transfers on an existing deployment.
 
-The server generates the drop id, secret, expiry, and typed data. Nothing is
-written on-chain yet.
-
-```json
-{ "sender": "0xSender", "amount": "20000000", "ttlSeconds": 86400 }
-```
-
-`ttlSeconds` is optional. It must be between 15 minutes and 30 days. Default:
-24 hours. The response is `Cache-Control: no-store`.
-
-```json
-{
-  "dropId": "0x...",
-  "secret": "0x...",
-  "secretHash": "0x...",
-  "sender": "0x...",
-  "amount": "20000000",
-  "expiresAt": 1765186400,
-  "validAfter": "0",
-  "validBefore": "1765101800",
-  "nonce": "0x...",
-  "chainId": 44005,
-  "linkDrop": "0x...",
-  "claimPath": "/claim/0x...#0x...",
-  "typedData": {
-    "domain": { "name": "tUSD8", "version": "2", "chainId": 44005, "verifyingContract": "0x456569838f1d43009A91ebA4263147Afd7233483" },
-    "types": { "ReceiveWithAuthorization": [ ... ] },
-    "primaryType": "ReceiveWithAuthorization",
-    "message": {
-      "from": "0xSender",
-      "to": "0xLinkDrop",
-      "value": "20000000",
-      "validAfter": "0",
-      "validBefore": "1765101800",
-      "nonce": "0x..."
-    }
-  },
-  "next": "Sign typedData with the sender wallet, then POST the signature to /api/linkdrops."
-}
-```
-
-Show the claim link immediately so the sender can copy it before signing.
-
-### 2. `POST /api/linkdrops`
-
-```json
-{
-  "dropId": "0x...",
-  "sender": "0xSender",
-  "amount": "20000000",
-  "expiresAt": "1765186400",
-  "secretHash": "0x...",
-  "validAfter": "0",
-  "validBefore": "1765101800",
-  "signature": "0x..."
-}
-```
-
-The server verifies the EIP-3009 signature, simulates, and submits
-`createWithAuthorization`. Success:
-
-```json
-{ "dropId": "0x...", "status": "created", "txHash": "0x...", "blockNumber": 5127000, "explorer": "https://explorer-test.qday.info/tx/0x..." }
-```
-
-### 3. `GET /api/linkdrops/:id`
+### `GET /api/linkdrops/:id`
 
 Returns the on-chain state. It never returns the secret.
 
@@ -304,7 +239,7 @@ Returns the on-chain state. It never returns the secret.
 
 `status` is one of `claimable`, `claimed`, `refunded`, `expired`.
 
-### 4. `POST /api/linkdrops/:id/claim-intent`
+### `POST /api/linkdrops/:id/claim-intent`
 
 The recipient enters a wallet address, then signs a short-lived claim intent.
 No tQDAY is needed. The signature stops the relayer from redirecting the funds
@@ -335,7 +270,7 @@ The response contains the exact `typedData` to sign:
 }
 ```
 
-### 5. `POST /api/linkdrops/:id/claim`
+### `POST /api/linkdrops/:id/claim`
 
 ```json
 {
@@ -357,7 +292,7 @@ Success:
 
 The signature binds the recipient for that claim. It does not reserve the transfer for a named person: anyone with the private link can claim it until settlement. The relayer receives the secret and must be trusted with it. Keep the secret out of analytics, referrer headers and server logs.
 
-### 6. `POST /api/linkdrops/:id/refund`
+### `POST /api/linkdrops/:id/refund`
 
 Only after expiry. The sender signs a refund intent; the relayer submits it, so
 the sender also stays gasless.
@@ -409,7 +344,7 @@ hash and the signature, and must pin the public key to this endpoint.
 ## Merchant onboarding (operator script)
 
 There is no public registration API. Merchants register directly with their
-wallet from `/app/merchants` and pay their own testnet gas. Registration alone
+wallet from `/app/profile` and pay their own testnet gas. Registration alone
 does not verify a merchant. The operator seeds or verifies merchants with:
 
 ```bash
@@ -421,7 +356,7 @@ The demo seed creates and verifies `@lagoscoffee`, `@adasstudio`, and
 `@mushinfresh`. A production onboarding flow should add a merchant-signed
 registration transaction and a real KYB step.
 
-## Workspace reads
+## Checkout reads
 
 - `GET /api/orders/:id` returns `{ "paid": true }` or `{ "paid": false }` from
   the checkout contract. An unpaid result is not proof an off-chain bill exists.

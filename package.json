@@ -11,6 +11,7 @@
     "check:shanghai": "node scripts/check-shanghai.mjs",
     "keys": "node scripts/generate-keys.mjs",
     "deploy": "node --env-file=.env.local contracts/deploy.mjs",
+    "treasury:gas": "node --env-file=.env.local scripts/fund-relayer.mjs",
     "seed": "node --env-file=.env.local scripts/seed-demo.mjs",
     "verify-merchant": "node --env-file=.env.local scripts/verify-merchant.mjs",
     "fund-demo": "node --env-file=.env.local scripts/fund-demo.mjs",

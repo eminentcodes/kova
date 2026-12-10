@@ -30,10 +30,17 @@ export function SignButton({ children, busy = false, disabled = false }: { child
   if (wallet.address && wallet.isCorrectChain) return <button type="submit" disabled={disabled || busy} className="wk-btn primary">{busy ? "Working…" : children}<Icon name="arrow"/></button>;
   return <><button type="button" className="wk-btn primary" disabled={disabled || busy || wallet.connecting} onClick={async () => { setError(""); try { if (wallet.address) await wallet.switchNetwork(); else await wallet.connect(); } catch (reason) { setError(messageOf(reason)); } }}>{wallet.address ? "Switch to Aevum" : wallet.connecting ? "Connecting…" : "Connect wallet"}<Icon name="wallet"/></button>{(error || wallet.error) && <Notice error>{error || wallet.error}</Notice>}</>;
 }
-export function CopyLink({ value, label = "Copy link" }: { value: string; label?: string }) {
-  const [state,setState] = useState<"ready"|"copied"|"manual">("ready");
-  useEffect(() => { setState("ready"); },[value]);
-  return <><button className="wk-btn quiet" type="button" onClick={async () => { try { await navigator.clipboard.writeText(value); setState("copied"); } catch { setState("manual"); } }}><Icon name={state === "copied" ? "tick" : "copy"}/>{state === "copied" ? "Copied" : label}</button>{state === "manual" && <label className="wk-field">Select and copy the link<input value={value} readOnly onFocus={(event) => event.target.select()}/></label>}</>;
+export function ShareBill({ url, merchant }: { url: string; merchant: string }) {
+  const [result,setResult] = useState("");
+  async function share() {
+    setResult("");
+    if (typeof navigator.share === "function") {
+      try { await navigator.share({title:`Bill from ${merchant}`,text:`Pay ${merchant} on Kova`,url}); return; }
+      catch (reason) { if (reason instanceof Error && reason.name === "AbortError") return; }
+    }
+    try { await navigator.clipboard.writeText(url); setResult("copied"); } catch { setResult("manual"); }
+  }
+  return <><button className="wk-btn primary" type="button" onClick={()=>void share()}><Icon name="northeast"/>Share payment link</button>{result === "copied" && <span role="status">Payment link copied</span>}{result === "manual" && <label className="wk-field">Copy this payment link<input value={url} readOnly onFocus={event=>event.target.select()}/></label>}</>;
 }
 export function ModeTag() { return <span className="wk-mode"><i/>{isConfigured ? "Testnet" : "Awaiting deployment"}</span>; }
 function watchFragment(listener: () => void) {

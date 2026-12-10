@@ -5,7 +5,7 @@ import "./motion.css";
 
 export const metadata: Metadata = {
   title: "Kova · Naira on the bill. Dollars in the till.",
-  description: "Collect a naira-priced payment or send test dollars by private link on the QDay Aevum testnet.",
+  description: "Bill customers in naira and collect tUSD8 by QR code or payment link on the QDay Aevum testnet. Kova’s treasury covers checkout gas.",
   icons: { icon: [{ url: "/kova-mark.svg", type: "image/svg+xml", sizes: "any" }] },
 };
 

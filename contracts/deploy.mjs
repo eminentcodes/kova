@@ -11,7 +11,8 @@ if (!operatorKey) {
 }
 
 const quoteSignerKey = process.env.QUOTE_SIGNER_PRIVATE_KEY;
-const relayerKey = process.env.RELAYER_PRIVATE_KEY || operatorKey;
+const relayerKey = process.env.RELAYER_PRIVATE_KEY;
+if (!relayerKey) throw new Error("A separate RELAYER_PRIVATE_KEY is required for sponsored checkout.");
 const { account, client: wallet } = signerClient(operatorKey);
 const quoteSigner = process.env.QUOTE_SIGNER_ADDRESS || (quoteSignerKey ? privateKeyToAccount(quoteSignerKey.startsWith("0x") ? quoteSignerKey : `0x${quoteSignerKey}`).address : undefined);
 const relayer = process.env.RELAYER_ADDRESS || privateKeyToAccount(relayerKey.startsWith("0x") ? relayerKey : `0x${relayerKey}`).address;
@@ -23,8 +24,9 @@ if (!quoteSigner) {
   process.exit(1);
 }
 
-if (fs.existsSync(path.join(process.cwd(),"deployments","aevum.json")) || ["REGISTRY","CHECKOUT","LINKDROP"].some(role=>{const value=process.env[`NEXT_PUBLIC_${role}_ADDRESS`];return value && value.toLowerCase()!==zeroAddress;})) throw new Error("Deployment information already exists. Verify the existing contracts before deploying again.");
+if (fs.existsSync(path.join(process.cwd(),"deployments","aevum.json")) || ["REGISTRY","CHECKOUT"].some(role=>{const value=process.env[`NEXT_PUBLIC_${role}_ADDRESS`];return value && value.toLowerCase()!==zeroAddress;})) throw new Error("Deployment information already exists. Verify the existing contracts before deploying again.");
 if (!quoteSignerKey || ![quoteSigner,treasury,relayer].every(address=>isAddress(address) && address.toLowerCase()!==zeroAddress)) throw new Error("A signing key and nonzero signer, treasury and relayer addresses are required.");
+if ([treasury,account.address].some(address=>address.toLowerCase()===relayer.toLowerCase())) throw new Error("Use a separate relayer wallet. Do not put the treasury or deployer key on the payment server.");
 if (quoteSigner.toLowerCase()!==privateKeyToAccount(quoteSignerKey.startsWith("0x")?quoteSignerKey:`0x${quoteSignerKey}`).address.toLowerCase() || relayer.toLowerCase()!==privateKeyToAccount(relayerKey.startsWith("0x")?relayerKey:`0x${relayerKey}`).address.toLowerCase()) throw new Error("The configured role addresses must match their signing wallets.");
 if (Number(process.env.NEXT_PUBLIC_CHAIN_ID || aevum.id)!==aevum.id || await publicClient.getChainId()!==aevum.id) throw new Error("Refusing to deploy outside QDay Aevum testnet (44005).");
 if (process.env.NEXT_PUBLIC_TUSD8_ADDRESS && process.env.NEXT_PUBLIC_TUSD8_ADDRESS.toLowerCase()!==TUSD8_ADDRESS.toLowerCase()) throw new Error("The configured token is not Aevum tUSD8.");
@@ -71,28 +73,12 @@ const checkoutReceipt = await deploy("KovaCheckout", [
 ]);
 const checkout = checkoutReceipt.contractAddress;
 
-const linkDropReceipt = await deploy("KovaLinkDrop", [TUSD8_ADDRESS]);
-const linkDrop = linkDropReceipt.contractAddress;
-
-const setRelayerHash = await wallet.writeContract({
-  account,
-  chain: aevum,
-  address: linkDrop,
-  abi: art("KovaLinkDrop").abi,
-  functionName: "setClaimRelayer",
-  args: [relayer],
-  type: "legacy",
-});
-const setup=await publicClient.waitForTransactionReceipt({ hash: setRelayerHash });
-if (setup.status!=="success" || (await publicClient.readContract({address:linkDrop,abi:art("KovaLinkDrop").abi,functionName:"claimRelayer"})).toLowerCase()!==relayer.toLowerCase()) throw new Error(`Relayer setup was not confirmed: ${setRelayerHash}`);
-
 const deployment = {
   chainId: aevum.id,
   rpc: new URL(AEVUM_RPC).origin,
   tusd8: TUSD8_ADDRESS,
   registry,
   checkout,
-  linkDrop,
   deployBlock: Number(registryReceipt.blockNumber),
   deployer: account.address,
   relayer,
@@ -112,7 +98,6 @@ const existing = fs.existsSync(envPath) ? fs.readFileSync(envPath, "utf8").split
 const updates = {
   NEXT_PUBLIC_REGISTRY_ADDRESS: registry,
   NEXT_PUBLIC_CHECKOUT_ADDRESS: checkout,
-  NEXT_PUBLIC_LINKDROP_ADDRESS: linkDrop,
   NEXT_PUBLIC_DEPLOY_BLOCK: String(deployment.deployBlock),
   NEXT_PUBLIC_QUOTE_SIGNER_ADDRESS: quoteSigner,
   RELAYER_ADDRESS: relayer,

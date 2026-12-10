@@ -1,5 +1,7 @@
 # Kova Pay: Technical Architecture
 
+**Historical design.** The current merchant product issues bills by link or QR. The treasury funds checkout gas; new personal transfers are retired. New deployments need the registry and checkout only. See [current implementation](../README.md) for operational instructions.
+
 **Status:** Draft v1, 5 December 2026  
 **Parent plan:** [../projectplan.md](../projectplan.md)  
 **Network:** QDay Aevum Testnet, chain ID `44005`

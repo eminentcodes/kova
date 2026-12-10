@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   BaseError,
+  InsufficientFundsError,
   isAddress,
   isHex,
   verifyTypedData,
@@ -18,12 +19,11 @@ import { checkoutDomain, orderQuoteTypes } from "@/lib/quote";
 import {
   getTokenBalance,
   isOrderPaid,
-  relayerAccount,
   relayerWallet,
 } from "@/lib/server/chain";
+import { billSponsor, sponsorUnavailable } from "@/lib/server/sponsorship";
 import {
   clientIp,
-  dailyBudget,
   rateLimited,
   recordRelay,
   release,
@@ -32,10 +32,10 @@ import {
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
+export const dynamic = "force-dynamic";
 
 const PER_IP_PER_MINUTE = 10;
 const PER_PAYER_PER_MINUTE = 3;
-const DAILY_TX_LIMIT = Number(process.env.RELAYER_DAILY_TX_LIMIT || 500);
 
 function fail(error: string, status = 400) {
   return NextResponse.json({ error }, { status });
@@ -47,6 +47,11 @@ function hex32(value: unknown): value is Hex {
 
 function uintString(value: unknown): value is string {
   return typeof value === "string" && /^\d{1,78}$/.test(value);
+}
+
+export async function GET() {
+  const available = Boolean(await billSponsor());
+  return NextResponse.json(available ? {available} : {available,error:sponsorUnavailable}, {status:available ? 200 : 503, headers:{"Cache-Control":"no-store"}});
 }
 
 export async function POST(req: Request) {
@@ -86,9 +91,6 @@ export async function POST(req: Request) {
   const payerAddress = payer as Address;
   if (rateLimited(`payer:${payerAddress.toLowerCase()}`, PER_PAYER_PER_MINUTE)) {
     return fail("Too many payments from this address. Wait a minute.", 429);
-  }
-  if (!dailyBudget(DAILY_TX_LIMIT)) {
-    return fail("The relayer reached its daily limit. Try again tomorrow.", 503);
   }
   const amount = BigInt(quote.amount);
   const expiresAt = BigInt(quote.expiresAt);
@@ -142,7 +144,9 @@ export async function POST(req: Request) {
       return fail("This wallet does not have enough tUSD8 for the bill.", 402);
     }
 
-    const { request } = await publicClient.simulateContract({
+    const sponsor = await billSponsor();
+    if (!sponsor) return fail(sponsorUnavailable,503);
+    const payment = {
       address: CHECKOUT_ADDRESS,
       abi: checkoutAbi,
       functionName: "payWithAuthorization",
@@ -162,12 +166,14 @@ export async function POST(req: Request) {
         body.r as Hex,
         body.s as Hex,
       ],
-      account: relayerAccount(),
-    });
+      account: sponsor.account,
+    } as const;
+    const estimate = await publicClient.estimateContractGas(payment);
+    const gas = estimate + estimate / 5n;
+    if (sponsor.balance < gas * sponsor.gasPrice) return fail(sponsorUnavailable,503);
 
     const wallet = relayerWallet();
-    const legacyRequest = { ...request, type: "legacy" } as unknown as Parameters<typeof wallet.writeContract>[0];
-    const hash = await wallet.writeContract(legacyRequest);
+    const hash = await wallet.writeContract({...payment,gas,gasPrice:sponsor.gasPrice,type:"legacy"});
     const receipt = await publicClient.waitForTransactionReceipt({ hash });
     recordRelay();
     if (receipt.status !== "success") {
@@ -175,8 +181,9 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({ hash, blockNumber: Number(receipt.blockNumber) });
   } catch (error) {
+    if (error instanceof BaseError && error.walk(cause=>cause instanceof InsufficientFundsError)) return fail(sponsorUnavailable,503);
     const message = error instanceof BaseError ? error.shortMessage : "Payment relay failed.";
-    console.error("[relay/pay]", error);
+    console.error("[relay/pay]", message);
     return fail(message, 500);
   } finally {
     release(`pay:${quote.orderId}`);

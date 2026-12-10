@@ -13,6 +13,7 @@ const serverVars = ["RELAYER_PRIVATE_KEY","QUOTE_SIGNER_PRIVATE_KEY","PQC_PUBLIC
 const pick = keys=>Object.fromEntries(keys.filter(key=>process.env[key]!==undefined).map(key=>[key,process.env[key]]));
 const button = (scope,name)=>scope.getByRole("button",{name,exact:true});
 const link = (scope,name)=>scope.getByRole("link",{name,exact:true});
+const signatures=new WeakMap();
 const checked = async response=>{ const body=await response.json(); assert(response.ok(),`HTTP ${response.status()} for ${new URL(response.url()).pathname}: ${body.error||"request failed"}`); return body; };
 
 async function walletPage(browser, origin, account, fixture, errors) {
@@ -30,6 +31,7 @@ async function walletPage(browser, origin, account, fixture, errors) {
       const data=JSON.parse(params[1]); assert.equal(Number(data.domain.chainId),fixture.chain.id);
       const target={ReceiveWithAuthorization:fixture.token,Claim:fixture.transfer,Refund:fixture.transfer}[data.primaryType];
       assert(target && target.toLowerCase()===data.domain.verifyingContract.toLowerCase());
+      signatures.set(page,(signatures.get(page)||0)+1);
       return account.signTypedData(data);
     }
     if(method==="eth_sendTransaction") {
@@ -40,7 +42,7 @@ async function walletPage(browser, origin, account, fixture, errors) {
     }
     throw new Error(`Unsupported test-wallet method: ${method}`);
   });
-  await context.addInitScript(expected=>{if(location.origin===expected)window.ethereum={request:args=>window.kovaTestWallet(args)};},origin);
+  await context.addInitScript(expected=>{if(location.origin===expected){window.ethereum={request:args=>window.kovaTestWallet(args)};Object.defineProperty(navigator,"share",{configurable:true,value:undefined});}},origin);
   const page=await context.newPage(); page.setDefaultTimeout(30000);
   page.on("pageerror",error=>errors.push(error.message));
   return page;
@@ -59,7 +61,7 @@ async function download(page,label) {
 }
 
 async function exercise(browser,origin,fixture,restartAt) {
-  const {chain,client,test,operator,payer,sender,recipient,treasury,transfer,balance,writeRegistry}=fixture;
+  const {chain,client,test,operator,payer,sender,recipient,treasury,relayer,transfer,balance,writeRegistry,legacyTransfer,fundSponsor}=fixture;
   const errors=[], handle="wallet_shop", name="Wallet Test Shop";
   const tab=account=>walletPage(browser,origin,account,fixture,errors);
   const goto=async(page,path)=>{
@@ -68,22 +70,26 @@ async function exercise(browser,origin,fixture,restartAt) {
     if(response) assert.equal(response.status(),200);
     else assert(previous.origin===origin && previous.pathname===url.pathname && previous.search===url.search && page.url()===url.href,"Expected a same-document navigation");
   };
-  const shop=await tab(operator); await goto(shop,"/app/merchants?panel=register");
-  let sheet=shop.getByRole("dialog"); await sheet.getByLabel("Business name").fill(name); await sheet.getByLabel("New handle").fill(handle);
-  await sign(shop,"Register merchant"); await sheet.getByText(/Registered\. Operator verification is pending/).waitFor();
-  await goto(shop,"/app/merchants?panel=find"); await sheet.getByLabel("Merchant handle").fill(handle); await button(sheet,"Check registry").click();
-  await sheet.getByText("Awaiting verification",{exact:true}).waitFor();
-  await writeRegistry("verify",[keccak256(toHex(handle)),true]); await button(sheet,"Check registry").click(); await link(sheet,"Use at checkout").click();
+  const shop=await tab(operator); await goto(shop,"/app/profile?panel=register");
+  let sheet=shop.getByRole("dialog"); await button(sheet,"Connect wallet").click(); await sheet.getByLabel("Business name").fill(name); await sheet.getByLabel("Business handle").fill(handle);
+  await sign(shop,"Create profile"); await shop.getByText("Awaiting verification",{exact:true}).waitFor();
+  await shop.reload();await shop.getByRole("heading",{name}).waitFor();
+  await writeRegistry("verify",[keccak256(toHex(handle)),true]); await button(shop,"Refresh profile").click(); await link(shop,"Create a bill").click();
   await button(shop,"₦15,000").click();
   const [quoteResponse]=await Promise.all([shop.waitForResponse(res=>new URL(res.url()).pathname==="/api/quote"),button(shop,"Review checkout").click()]);
   const {quote,fx,feeBps}=await checked(quoteResponse); assert.equal(fx.source,"ExchangeRate-API"); assert(Number(fx.rate)>0 && Date.now()-Date.parse(fx.observedAt)<2*86400000);
-  await button(shop,"Show checkout QR").click(); await shop.getByRole("img",{name:"Scan to open this checkout"}).waitFor();
+  await button(shop,"Get payment link and QR").click(); await shop.getByRole("img",{name:"Scan to open this checkout"}).waitFor();
   const bill=await link(shop,"Open checkout").getAttribute("href"); assert.equal(new URL(bill).pathname,`/pay/${quote.orderId}`);
-  await shop.bringToFront(); await button(shop,"Copy link").click(); await button(shop,"Copied").waitFor(); assert.equal(await shop.evaluate(()=>navigator.clipboard.readText()),bill);
+  await shop.bringToFront(); await button(shop,"Share payment link").click(); await shop.getByText("Payment link copied",{exact:true}).waitFor(); assert.equal(await shop.evaluate(()=>navigator.clipboard.readText()),bill);
+  await shop.evaluate(()=>Object.defineProperty(navigator,"share",{configurable:true,value:async data=>{window.sharedBill=data.url;}}));
+  await button(shop,"Share payment link").click(); assert.equal(await shop.evaluate(()=>window.sharedBill),bill);
   const customer=await tab(payer); await goto(customer,bill); await customer.getByText(`@${handle}`,{exact:true}).waitFor();
-  await sign(customer,"Approve and pay"); await link(customer,"View payment receipt").click(); await customer.getByText("Receipt seal verified.",{exact:true}).waitFor();
+  await test.setBalance({address:relayer.address,value:0n}); await sign(customer,"Approve and pay"); await customer.getByRole("alert").filter({hasText:/treasury cannot cover/}).waitFor();assert.equal(await balance(payer.address),100_000_000n);
+  assert.equal(signatures.get(customer)||0,0);
+  await fundSponsor();await sign(customer,"Approve and pay"); await link(customer,"View payment receipt").click(); await customer.getByText("Receipt seal verified.",{exact:true}).waitFor();
   const sealed=JSON.parse(await download(customer,"Save signed JSON")); const gross=BigInt(quote.amount), fee=gross*BigInt(feeBps)/10000n;
   assert.equal(sealed.receipt.orderId,quote.orderId); assert.equal(parseUnits(sealed.receipt.amount,6),gross);
+  assert.equal(signatures.get(customer),1);
   assert.equal(await balance(operator.address),gross-fee); assert.equal(await balance(treasury.address),fee); assert.equal(await balance(payer.address),100_000_000n-gross);
   await button(customer,"Inspect seal").click(); await button(customer,"Test an edited copy").click(); await customer.getByText(/Edited copy rejected:/).waitFor();
   await button(customer,"Restore original").click(); await button(customer,"Close").click(); await customer.getByText("Receipt seal verified.",{exact:true}).waitFor();
@@ -94,16 +100,12 @@ async function exercise(browser,origin,fixture,restartAt) {
   console.log("PASS: wallet connect and network switch, merchant registration and verification, live FX quote, QR and clipboard, signed payment, fee split, receipt seals and downloads, order lookup and activity CSV");
 
   const senderPage=await tab(sender), recipientPage=await tab(recipient);
-  async function send() {
-    await goto(senderPage,"/app/drops"); await button(senderPage,"$20").click(); await senderPage.getByRole("button",{name:/time for the recipient/i}).click();
-    await button(senderPage,"15 minutes").click(); await button(senderPage,"Review transfer").click(); await sign(senderPage,"Sign and create link");
-    const url=new URL(await link(senderPage,"Open claim page").getAttribute("href"),origin); assert.equal(url.origin,origin); assert(/^#0x[\da-f]{64}$/i.test(url.hash));return url;
-  }
-  const first=await send(); await goto(recipientPage,"/app/drops"); await button(recipientPage,"Check an existing link").click(); sheet=recipientPage.getByRole("dialog"); await sheet.getByLabel("Private link or public ID").fill(first.pathname.split("/").at(-1)); await button(sheet,"Check status").click(); await recipientPage.getByText(/public ID only shows status/).waitFor();
+  async function existingLink() {const {dropId,secret}=await legacyTransfer();return new URL(`/claim/${dropId}#${secret}`,origin);}
+  const first=await existingLink(); await goto(recipientPage,first.pathname); await recipientPage.getByText(/public ID only shows status/).waitFor();
   await goto(recipientPage,first.href); await sign(recipientPage,"Sign claim"); await recipientPage.getByText("Claimed",{exact:true}).waitFor();
   assert.equal(await balance(recipient.address),20_000_000n); assert.equal(await balance(transfer),0n);
   console.log("PASS: funded transfer, status by public ID, recipient-signed private claim and recipient balance");
-  const second=await send(); const state=await checked(await senderPage.request.get(origin+"/api/linkdrops/"+second.pathname.split("/").at(-1)));
+  const second=await existingLink(); const state=await checked(await senderPage.request.get(origin+"/api/linkdrops/"+second.pathname.split("/").at(-1)));
   const stamp=state.drop.expiresAt+3; await test.setNextBlockTimestamp({timestamp:BigInt(stamp)}); await test.mine({blocks:1});
   await restartAt(stamp); await senderPage.clock.setFixedTime(new Date(stamp*1000)); await goto(senderPage,second.pathname);
   await sign(senderPage,"Sign refund"); await senderPage.getByText("Refunded",{exact:true}).waitFor();

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { randomInt } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
@@ -12,6 +12,7 @@ import solc from "solc";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { createPublicClient, createTestClient, createWalletClient, defineChain, http, keccak256, parseEther, toHex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { fundCheckoutGas } from "./treasury-gas.mjs";
 
 const root = fileURLToPath(new URL("../",import.meta.url));
 const source = path => readFileSync(resolve(root,path),"utf8");
@@ -44,7 +45,7 @@ async function run() {
   const [operatorKey,relayerKey,signerKey,payerKey,senderKey,recipientKey,merchantKey,treasuryKey]=Array.from({length:8},()=>generatePrivateKey());
   const [operator,relayer,signer,payer,sender,recipient,merchant,treasury]=[operatorKey,relayerKey,signerKey,payerKey,senderKey,recipientKey,merchantKey,treasuryKey].map(key=>privateKeyToAccount(key));
   const operatorWallet=createWalletClient({...options,account:operator});
-  for(const account of [operator,relayer]) await test.setBalance({address:account.address,value:parseEther("5")});
+  for(const account of [operator,treasury]) await test.setBalance({address:account.address,value:parseEther("5")});
   async function confirmed(hash) { const receipt=await client.waitForTransactionReceipt({hash}); assert.equal(receipt.status,"success"); return receipt; }
   async function deploy(contract,args) { const receipt=await confirmed(await operatorWallet.deployContract({abi:contract.abi,bytecode:contract.bytecode,args})); assert(receipt.contractAddress); return receipt.contractAddress; }
   const registryArt=artifact("KovaRegistry"), checkoutArt=artifact("KovaCheckout"), transferArt=artifact("KovaLinkDrop");
@@ -57,12 +58,24 @@ async function run() {
   const keys=ml_dsa65.keygen();
   Object.assign(process.env,{NEXT_PUBLIC_RPC_URL:rpc,NEXT_PUBLIC_CHAIN_ID:String(chainId),NEXT_PUBLIC_TUSD8_ADDRESS:token,NEXT_PUBLIC_REGISTRY_ADDRESS:registry,NEXT_PUBLIC_CHECKOUT_ADDRESS:checkout,NEXT_PUBLIC_LINKDROP_ADDRESS:transfer,NEXT_PUBLIC_QUOTE_SIGNER_ADDRESS:signer.address,NEXT_PUBLIC_DEPLOY_BLOCK:"0",RELAYER_PRIVATE_KEY:relayerKey,QUOTE_SIGNER_PRIVATE_KEY:signerKey,PQC_KEY_ID:"disposable-test",PQC_PUBLIC_KEY_BASE64:Buffer.from(keys.publicKey).toString("base64"),PQC_SECRET_KEY_BASE64:Buffer.from(keys.secretKey).toString("base64")});
   const balance=address=>client.readContract({address:token,abi:fixture.abi,functionName:"balanceOf",args:[address]});
-  if(process.argv.includes("--browser")) {
-    const {checkWalletFlows}=await import("./check-wallet-flows.mjs");
-    return checkWalletFlows({root,chain,client,test,operator,operatorWallet,payer,sender,recipient,treasury,registry,checkout,token,transfer,balance,writeRegistry});
-  }
   const load=createJiti(fileURLToPath(import.meta.url),{alias:{"@":root},cache:false});
   const typed=load(resolve(root,"lib/quote.ts")), links=load(resolve(root,"lib/workspace.ts"));
+  async function legacyTransfer() {
+    const dropId=toHex(randomBytes(32)), secret=toHex(randomBytes(32)), secretHash=typed.linkDropSecretHash(secret);
+    const expiresAt=Math.floor(Date.now()/1000)+900, amount=20_000_000n;
+    const auth=await sender.signTypedData({domain:typed.tusd8Domain(),types:typed.receiveWithAuthorizationTypes,primaryType:"ReceiveWithAuthorization",message:{from:sender.address,to:transfer,value:amount,validAfter:0n,validBefore:BigInt(expiresAt),nonce:typed.linkDropCreateNonce(dropId)}});
+    const {v,r,s}=typed.splitSignature(auth);
+    await confirmed(await operatorWallet.writeContract({address:transfer,abi:transferArt.abi,functionName:"createWithAuthorization",args:[dropId,sender.address,amount,BigInt(expiresAt),secretHash,0n,BigInt(expiresAt),v,r,s],type:"legacy"}));
+    return {dropId,secret,expiresAt};
+  }
+  const topUp={reader:client,chainId,checkout,token,relayer:relayer.address,target:parseEther("0.02")};
+  const treasuryWallet=createWalletClient({...options,account:treasury});
+  async function fundSponsor() {return fundCheckoutGas({...topUp,wallet:treasuryWallet});}
+  if(process.argv.includes("--browser")) {
+    await fundSponsor();
+    const {checkWalletFlows}=await import("./check-wallet-flows.mjs");
+    return checkWalletFlows({root,chain,client,test,operator,operatorWallet,payer,sender,recipient,treasury,relayer,registry,checkout,token,transfer,balance,writeRegistry,legacyTransfer,fundSponsor});
+  }
   async function route(path,{params={},query="",body,status=200}={}) {
     const method=body===undefined?"GET":"POST", handler=load(resolve(root,`app/api/${path}/route.ts`))[method];
     const url=path.replace(/\[(\w+)\]/g,(_,key)=>params[key]);
@@ -71,8 +84,14 @@ async function run() {
     return response.json();
   }
   const requestBill={handle,amountNgn:"15000"};
-  assert.equal((await route("health")).ok,true);
+  assert.equal((await route("health",{status:503})).sponsorshipAvailable,false);
   await route("quote",{body:requestBill,status:403}); await writeRegistry("verify",[handleHash,true]);
+  assert.match((await route("quote",{body:requestBill,status:503})).error,/treasury/);
+  assert.equal((await route("relay/pay",{status:503})).available,false);
+  assert.equal((await fundCheckoutGas(topUp)).amount,topUp.target);
+  await assert.rejects(fundCheckoutGas({...topUp,wallet:operatorWallet}),/treasury wallet/);
+  const funded=await fundSponsor();assert.equal((await client.getTransaction({hash:funded.hash})).from.toLowerCase(),treasury.address.toLowerCase());
+  assert.equal((await fundSponsor()).amount,0n);assert.equal((await route("health")).ok,true);
   const originalFetch=globalThis.fetch;
   let feedResponse=new Response(null,{status:503}), quoted;
   globalThis.fetch=(input,options)=>String(input)==="https://open.er-api.com/v6/latest/USD" ? Promise.resolve(feedResponse.clone()) : originalFetch(input,options);
@@ -92,7 +111,15 @@ async function run() {
   const signature=await payer.signTypedData({domain:typed.tusd8Domain(),types:typed.receiveWithAuthorizationTypes,primaryType:"ReceiveWithAuthorization",message:{from:payer.address,to:checkout,value:BigInt(quote.amount),validAfter:0n,validBefore:BigInt(quote.expiresAt),nonce:typed.orderNonce(quote.orderId)}});
   const payment={quote,quoteSignature,payer:payer.address,validAfter:"0",validBefore:quote.expiresAt,...typed.splitSignature(signature)};
   assert.deepEqual((await route("merchants/[handle]/payments",{params:{handle}})).payments,[]);
+  await test.setBalance({address:relayer.address,value:1n});
+  assert.match((await route("relay/pay",{body:payment,status:503})).error,/treasury/);
+  assert.equal((await route("orders/[id]",{params:{id:quote.orderId}})).paid,false);
+  await fundSponsor();const gasBefore=await client.getBalance({address:relayer.address});
   const {hash}=await route("relay/pay",{body:payment});
+  const gasReceipt=await client.getTransactionReceipt({hash});assert.equal(gasReceipt.from.toLowerCase(),relayer.address.toLowerCase());
+  assert.equal(gasBefore-await client.getBalance({address:relayer.address}),gasReceipt.gasUsed*gasReceipt.effectiveGasPrice);
+  assert.equal(await client.getBalance({address:payer.address}),0n);
+  console.log("PASS: treasury top-up, sponsor outage, exact relayer gas debit and zero native gas from bill payer");
   assert.equal(await balance(merchant.address),9_950_000n); assert.equal(await balance(treasury.address),50_000n); assert.equal(await balance(payer.address),90_000_000n);
   assert.equal((await route("orders/[id]",{params:{id:quote.orderId}})).paid,true);
   await route("relay/pay",{body:payment,status:409});
@@ -103,9 +130,8 @@ async function run() {
   assert((await route("receipt/verify",{body:{sealed}})).valid); assert(!(await route("receipt/verify",{body:{sealed:{...sealed,receipt:{...sealed.receipt,amount:"15"}}}})).valid);
   console.log("PASS: verified merchant, signed checkout, 9.95 net + 0.05 fee, activity, receipt by transaction and order, original and changed seals");
   async function createTransfer() {
-    const prepared=await route("linkdrops/prepare",{body:{sender:sender.address,amount:"20000000",ttlSeconds:900}});
-    const auth=await sender.signTypedData(prepared.typedData);
-    await route("linkdrops",{body:{sender:sender.address,amount:prepared.amount,dropId:prepared.dropId,expiresAt:String(prepared.expiresAt),secretHash:prepared.secretHash,validAfter:prepared.validAfter,validBefore:prepared.validBefore,signature:auth}});
+    await route("linkdrops/prepare",{body:{},status:410});await route("linkdrops",{body:{},status:410});
+    const prepared=await legacyTransfer();
     const publicState=await route("linkdrops/[id]",{params:{id:prepared.dropId}}); assert.equal(publicState.status,"claimable"); assert(!JSON.stringify(publicState).includes(prepared.secret));
     return prepared;
   }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-const links = [["Checkout","counter"],["Send by link","send"],["Receipts","proof"],["Fees","fees"],["Questions","questions"]] as const;
+const links = [["Checkout","counter"],["Payment links","payment-links"],["Receipts","proof"],["Fees","fees"],["Questions","questions"]] as const;
 
 export function SiteNav({brand}:{brand:ReactNode}) {
   const [active,setActive] = useState("");

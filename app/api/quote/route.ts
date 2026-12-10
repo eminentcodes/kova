@@ -12,6 +12,7 @@ import { validBill } from "@/lib/workspace";
 import { checkoutDomain, hashFxQuote, orderQuoteTypes } from "@/lib/quote";
 import { getMerchantByHandle } from "@/lib/server/chain";
 import { quoteUnits, usdNgnRate } from "@/lib/server/fx";
+import { billSponsor, sponsorUnavailable } from "@/lib/server/sponsorship";
 import type { FxQuote } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -59,6 +60,7 @@ export async function POST(req: Request) {
       return fail("The deployed checkout uses a different quote signer. Redeploy or update QUOTE_SIGNER_PRIVATE_KEY.", 503);
     }
 
+    if (!await billSponsor()) return fail(sponsorUnavailable,503);
     const reference = await usdNgnRate().catch(()=>null);
     if (!reference) return fail("A current USD/NGN reference rate is unavailable. No checkout was issued.",503);
     const amountUnits = quoteUnits(String(body.amountNgn),reference.rate);

@@ -1,3 +1,5 @@
-import Merchants from "@/components/workspace/Merchants";
-export const metadata={title:"Merchants"};
-export default function Page(){return <Merchants/>;}
+import { redirect } from "next/navigation";
+export default async function Page({searchParams}:{searchParams:Promise<{panel?:string}>}) {
+  const {panel}=await searchParams;
+  redirect(panel==="find" || panel==="register" ? `/app/profile?panel=${panel}` : "/app/profile");
+}
