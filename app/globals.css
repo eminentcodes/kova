@@ -1,0 +1,116 @@
+﻿@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+  font-family: "Host Grotesk";
+  font-style: normal;
+  font-weight: 300 800;
+  font-display: swap;
+  src: url("/fonts/HostGrotesk-variable.ttf") format("truetype");
+}
+
+:root {
+  --kova-type: "Host Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --paper: #f7f3ea;
+  --surface: #fffefa;
+  --ink: #172018;
+  --muted: #6d7166;
+  --line: #ded8ca;
+  --green: #0b513d;
+  --lime: #ddf05a;
+  --coral: #f06449;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--kova-type);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: var(--lime); color: var(--ink); }
+.kova-brand { display: inline-flex; align-items: center; gap: 8px; width: fit-content; color: #0b4032; white-space: nowrap; text-decoration: none; }
+.kova-brand img { width: 36px; height: 36px; flex: none; }
+.kova-brand span { font-family: var(--kova-type); font-size: 34px; font-weight: 660; line-height: 1; letter-spacing: -.085em; }
+.kova-brand.inverted { color: #fffefa; }
+a, button { -webkit-tap-highlight-color: transparent; }
+a:focus-visible, button:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+
+@layer components {
+  .shell { @apply mx-auto w-full max-w-shell px-6 lg:px-8; }
+  .section-pad { @apply py-24 lg:py-32; }
+  .label { @apply text-[12px] font-medium text-muted; }
+  .btn { @apply inline-flex h-12 items-center justify-center gap-2 rounded-[10px] px-5 text-[14px] font-medium transition-colors duration-150; }
+  .btn-primary { @apply btn bg-green text-paper hover:bg-greendeep; }
+  .btn-secondary { @apply btn border border-line bg-surface text-ink hover:border-linestrong hover:bg-paper; }
+  .btn-lime { @apply btn bg-lime text-ink hover:bg-limedeep; }
+}
+
+.receipt-cut {
+  -webkit-mask-image: radial-gradient(circle at 8px 100%, transparent 7px, #000 7.5px);
+  mask-image: radial-gradient(circle at 8px 100%, transparent 7px, #000 7.5px);
+  -webkit-mask-size: 16px 100%;
+  mask-size: 16px 100%;
+  -webkit-mask-repeat: repeat-x;
+  mask-repeat: repeat-x;
+}
+
+.receipt-cut-top {
+  -webkit-mask-image: radial-gradient(circle at 8px 0, transparent 7px, #000 7.5px);
+  mask-image: radial-gradient(circle at 8px 0, transparent 7px, #000 7.5px);
+  -webkit-mask-size: 16px 100%;
+  mask-size: 16px 100%;
+  -webkit-mask-repeat: repeat-x;
+  mask-repeat: repeat-x;
+}
+
+.fee-block {
+  position: relative;
+  border-radius: 6px 6px 2px 2px;
+  background: var(--fee-front);
+  box-shadow: 0 22px 34px rgba(23, 32, 24, 0.10);
+}
+
+.fee-block::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: -12px;
+  top: -12px;
+  height: 12px;
+  background: var(--fee-top);
+  transform: skewX(-42deg);
+  transform-origin: bottom left;
+  border-radius: 5px 5px 0 0;
+}
+
+.fee-block::after {
+  content: "";
+  position: absolute;
+  top: -6px;
+  right: -12px;
+  bottom: 0;
+  width: 12px;
+  background: var(--fee-side);
+  transform: skewY(-42deg);
+  transform-origin: top left;
+  border-radius: 0 4px 2px 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

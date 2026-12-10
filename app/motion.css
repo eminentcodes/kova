@@ -1,0 +1,13 @@
+:root{--k-ease:cubic-bezier(.19,1,.22,1)}
+@keyframes k-line{from{transform:translateY(102%) rotate(1.2deg)}to{transform:translateY(0) rotate(0)}}
+@keyframes k-arrive{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes k-press{from{transform:translateY(-6px) rotate(-4deg);opacity:0}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+  .k-line{display:block;overflow:clip;padding-bottom:.09em;margin-bottom:-.09em}.k-line>span{display:block;animation:k-line .8s var(--k-ease) both}.k-line:nth-child(2)>span{animation-delay:80ms}.k-line:nth-child(3)>span{animation-delay:140ms}
+  [data-entered]{transition:opacity .55s var(--k-ease),transform .65s var(--k-ease)}[data-entered=waiting]:not(:focus-within){opacity:0;transform:translateY(18px)}
+  .k-intro,.k-still,.k-switch,.wk-page,.wk-note{animation:k-arrive .48s var(--k-ease) both}.k-still{animation-duration:.85s}.wk-page{animation-duration:.32s}.wk-note{animation-duration:.22s}
+  .k-stamp{transform-box:fill-box;transform-origin:center;animation:k-press .5s var(--k-ease) both}
+  .wk-btn,.k-button,.k-nav a svg,.wk-rail nav a svg{transition:transform .23s var(--k-ease),background-color .18s,color .18s}.wk-btn:active,.k-button:active{transform:translateY(1px)}
+  @media(hover:hover){.k-button:hover svg,.wk-btn:hover:not(:disabled) svg{transform:translateX(2px)}.k-button svg,.wk-btn svg{transition:transform .22s var(--k-ease)}.wk-rail nav a:hover svg{transform:rotate(-5deg)}}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}*,*::before,*::after{animation:none!important;transition:none!important}[data-entered=waiting]{opacity:1!important;transform:none!important}}

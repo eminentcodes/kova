@@ -4,10 +4,10 @@ pragma solidity ^0.8.24;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
-import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IERC3009} from "./interfaces/IERC3009.sol";
+import {EIP712} from "./lib/EIP712.sol";
 
 /// @title KovaLinkDrop
 /// @notice Escrows tUSD8 for bearer claim links. Recipients can claim with a signature and no gas.
@@ -25,6 +25,8 @@ contract KovaLinkDrop is EIP712, Ownable, ReentrancyGuard {
 
     bytes32 private constant CLAIM_TYPEHASH =
         keccak256("Claim(bytes32 dropId,bytes32 secretHash,address recipient,uint64 validUntil)");
+    bytes32 private constant REFUND_TYPEHASH =
+        keccak256("Refund(bytes32 dropId,uint64 validUntil)");
 
     IERC20 public immutable token;
     address public claimRelayer;
@@ -51,6 +53,7 @@ contract KovaLinkDrop is EIP712, Ownable, ReentrancyGuard {
     error DropExpired();
     error SecretInvalid();
     error ClaimInvalid();
+    error RefundInvalid();
     error NotClaimRelayer();
     error NotSender();
 
@@ -76,6 +79,10 @@ contract KovaLinkDrop is EIP712, Ownable, ReentrancyGuard {
         return _hashTypedDataV4(
             keccak256(abi.encode(CLAIM_TYPEHASH, dropId, secretHash, recipient, validUntil))
         );
+    }
+
+    function refundDigest(bytes32 dropId, uint64 validUntil) public view returns (bytes32) {
+        return _hashTypedDataV4(keccak256(abi.encode(REFUND_TYPEHASH, dropId, validUntil)));
     }
 
     function createWithAuthorization(
@@ -148,6 +155,26 @@ contract KovaLinkDrop is EIP712, Ownable, ReentrancyGuard {
         Drop storage drop = drops[dropId];
         if (drop.sender == address(0)) revert UnknownDrop();
         if (drop.sender != msg.sender) revert NotSender();
+        _refund(dropId, drop);
+    }
+
+    /// @notice Gasless refund path. The sender signs a refund intent and Kova's
+    /// relayer submits it, so the sender never needs tQDAY.
+    function refundWithSignature(
+        bytes32 dropId,
+        uint64 validUntil,
+        bytes calldata signature
+    ) external nonReentrant {
+        Drop storage drop = drops[dropId];
+        if (drop.sender == address(0)) revert UnknownDrop();
+        if (validUntil < block.timestamp) revert RefundInvalid();
+        if (ECDSA.recover(refundDigest(dropId, validUntil), signature) != drop.sender) {
+            revert RefundInvalid();
+        }
+        _refund(dropId, drop);
+    }
+
+    function _refund(bytes32 dropId, Drop storage drop) private {
         if (drop.claimed) revert AlreadyClaimed();
         if (drop.refunded) revert AlreadyRefunded();
         if (block.timestamp <= drop.expiresAt) revert ExpiryInvalid();

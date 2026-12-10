@@ -29,9 +29,10 @@ const input = {
   sources,
   settings: {
     evmVersion: "shanghai",
+    viaIR: true,
     optimizer: { enabled: true, runs: 200 },
     outputSelection: {
-      "*": { "*": ["abi", "evm.bytecode.object"] },
+      "*": { "*": ["abi", "evm.bytecode.object", "evm.deployedBytecode.object"] },
     },
   },
 };
@@ -70,6 +71,7 @@ for (const name of names) {
     contractName: name,
     abi: contract.abi,
     bytecode: `0x${contract.evm.bytecode.object}`,
+    deployedBytecode: `0x${contract.evm.deployedBytecode.object}`,
   };
   fs.writeFileSync(path.join(outRoot, `${name}.json`), JSON.stringify(artifact, null, 2));
   fs.writeFileSync(path.join(abiRoot, `${name}.json`), JSON.stringify(artifact, null, 2));

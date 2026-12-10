@@ -200,6 +200,7 @@ function claimWithSignature(
 
 function claim(bytes32 dropId, bytes32 secret, address recipient) external;
 function refund(bytes32 dropId) external;
+function refundWithSignature(bytes32 dropId, uint64 validUntil, bytes calldata signature) external;
 ```
 
 Rules:
@@ -215,11 +216,16 @@ Rules:
 - The full amount goes to the recipient. Kova takes no fee.
 - `claim` is the trusted fallback for users who cannot sign. Restrict it to `claimRelayer` and label it in the UI.
 - `refund` is sender-only, after expiry, and only if unclaimed.
+- `refundWithSignature` verifies EIP-712 `Refund(bytes32 dropId,uint64 validUntil)` from the sender, so the refund can also be relayed without gas.
 - Emit `LinkDropCreated`, `LinkDropClaimed`, `LinkDropRefunded`.
 
-The recipient-signed claim is what stops a relayer from front-running the secret and redirecting the funds. An attacker can still submit the claim first, but the contract will only pay the recipient named in the signature.
+The recipient-signed claim is what stops a relayer from front-running the secret and redirecting the funds. The API uses `claimWithSignature`; the secret-only `claim` function remains a trusted fallback and is not exposed by the public routes.
 
-### 2.4 Contract events
+### 2.4 Shanghai compatibility
+
+OpenZeppelin 5.6's `EIP712` base imports `MessageHashUtils`, `Strings`, and `Bytes`; `Bytes` uses the Cancun-only `mcopy` opcode. Aevum targets Shanghai, so Kova keeps a small local EIP-712 base at `contracts/src/lib/EIP712.sol` and compiles with `viaIR` to avoid stack-depth failures. `scripts/check-shanghai.mjs` walks the deployed bytecode and rejects `MCOPY`, `TLOAD`, `TSTORE`, `BLOBHASH`, and `BLOBBASEFEE` before deployment.
+
+### 2.5 Contract events
 
 ```solidity
 event PaymentReceived(
@@ -462,7 +468,7 @@ The signed quote is verified twice: in the browser and in the contract. A scamme
 
 ### 5.3 FX quote
 
-For the hackathon, the server uses a fixed demo rate from `FX_NGN_PER_USD` (default `1500`). The quote includes a short expiry, usually 5 minutes.
+The server reads the daily USD/NGN reference rate from ExchangeRate-API. It signs the rate and its publication time with each five-minute quote. A missing, invalid or stale feed cannot produce a quote.
 
 ```json
 {
@@ -471,13 +477,14 @@ For the hackathon, the server uses a fixed demo rate from `FX_NGN_PER_USD` (defa
   "rate": "1500.00",
   "usd": "10.000000",
   "expiresAt": "2026-12-08T12:35:00Z",
-  "source": "demo-fixed"
+  "source": "ExchangeRate-API",
+  "observedAt": "2026-12-08T00:02:00.000Z"
 }
 ```
 
 The server computes `fxQuoteHash = keccak256(canonicalJson(fxQuote))`. The order quote includes that hash. The checkout emits it. The receipt shows the full FX context.
 
-Label the rate on screen: "Demo rate: 1,500 NGN = 1.00 tUSD8. Expires in 4:59." Production would use a licensed FX provider or an oracle, with a spread and compliance review.
+The review shows the reference rate, its source and its UTC publication date. The rate is not a bank offer or an executable market price.
 
 ---
 
@@ -503,15 +510,16 @@ The database is an index. Any receipt shown to a judge must be reproducible from
 | --- | --- | --- | --- |
 | `POST` | `/api/merchants` | Register merchant profile | Wallet signature |
 | `GET` | `/api/merchants/:handle` | Read profile and verification status | Public |
-| `POST` | `/api/orders` | Create POS order and signed quote | Merchant session |
-| `GET` | `/api/orders/:id` | Read order, quote, status | Public |
+| `POST` | `/api/quote` | Create a signed POS quote from NGN | Public, verified merchant required |
 | `POST` | `/api/relay/pay` | Submit gasless checkout | Public, rate limited |
+| `POST` | `/api/linkdrops/prepare` | Generate drop id, secret, expiry, typed data | Public, rate limited |
 | `POST` | `/api/linkdrops` | Create a link drop | Sender signature |
 | `GET` | `/api/linkdrops/:id` | Read drop metadata, not the secret | Public |
+| `POST` | `/api/linkdrops/:id/claim-intent` | Build recipient claim typed data | Public |
 | `POST` | `/api/linkdrops/:id/claim` | Submit claim | Recipient signature |
 | `POST` | `/api/linkdrops/:id/refund` | Refund expired drop | Sender signature |
-| `POST` | `/api/receipts/:orderId` | Build and sign receipt | Internal or public |
-| `GET` | `/api/receipts/:orderId` | Read receipt and signature | Public |
+| `GET` | `/api/receipt?tx=...` or `?orderId=...` | Build and sign receipt from chain | Public |
+| `POST` | `/api/receipt/verify` | Verify a sealed receipt, pinned to Kova's key | Public |
 | `GET` | `/.well-known/kova-pqc.json` | Publish PQC public keys | Public |
 | `GET` | `/api/health` | Relayer balance and chain status | Public |
 

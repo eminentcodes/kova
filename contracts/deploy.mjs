@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import { formatEther } from "viem";
+import { formatEther, isAddress, zeroAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { AEVUM_RPC, TUSD8_ADDRESS, aevum, art, readClient, signerClient } from "../scripts/aevum.mjs";
+import { AEVUM_RPC, TUSD8_ADDRESS, aevum, art, gasFundingHelp, readClient, signerClient } from "../scripts/aevum.mjs";
 
 const operatorKey = process.env.OPERATOR_PRIVATE_KEY || process.env.DEPLOYER_PRIVATE_KEY;
 if (!operatorKey) {
@@ -23,14 +23,22 @@ if (!quoteSigner) {
   process.exit(1);
 }
 
+if (fs.existsSync(path.join(process.cwd(),"deployments","aevum.json")) || ["REGISTRY","CHECKOUT","LINKDROP"].some(role=>{const value=process.env[`NEXT_PUBLIC_${role}_ADDRESS`];return value && value.toLowerCase()!==zeroAddress;})) throw new Error("Deployment information already exists. Verify the existing contracts before deploying again.");
+if (!quoteSignerKey || ![quoteSigner,treasury,relayer].every(address=>isAddress(address) && address.toLowerCase()!==zeroAddress)) throw new Error("A signing key and nonzero signer, treasury and relayer addresses are required.");
+if (quoteSigner.toLowerCase()!==privateKeyToAccount(quoteSignerKey.startsWith("0x")?quoteSignerKey:`0x${quoteSignerKey}`).address.toLowerCase() || relayer.toLowerCase()!==privateKeyToAccount(relayerKey.startsWith("0x")?relayerKey:`0x${relayerKey}`).address.toLowerCase()) throw new Error("The configured role addresses must match their signing wallets.");
+if (Number(process.env.NEXT_PUBLIC_CHAIN_ID || aevum.id)!==aevum.id || await publicClient.getChainId()!==aevum.id) throw new Error("Refusing to deploy outside QDay Aevum testnet (44005).");
+if (process.env.NEXT_PUBLIC_TUSD8_ADDRESS && process.env.NEXT_PUBLIC_TUSD8_ADDRESS.toLowerCase()!==TUSD8_ADDRESS.toLowerCase()) throw new Error("The configured token is not Aevum tUSD8.");
 const balance = await publicClient.getBalance({ address: account.address });
 console.log(`Deployer: ${account.address}`);
 console.log(`Balance: ${formatEther(balance)} tQDAY`);
-console.log(`RPC: ${AEVUM_RPC}`);
+console.log(`Network: Aevum testnet (${aevum.id})`);
 if (balance === 0n) {
-  console.error("Deployer has no tQDAY. Fund it at https://faucet.qday.info/en and run this again.");
+  console.error(`No tQDAY. No transaction was sent.\n${gasFundingHelp(account.address)}`);
   process.exit(1);
 }
+
+const tokenCode=await publicClient.getBytecode({address:TUSD8_ADDRESS});
+if (!tokenCode || tokenCode==="0x") throw new Error("Aevum tUSD8 has no deployed bytecode. No transaction was sent.");
 
 async function deploy(name, args) {
   const artifact = art(name);
@@ -75,11 +83,12 @@ const setRelayerHash = await wallet.writeContract({
   args: [relayer],
   type: "legacy",
 });
-await publicClient.waitForTransactionReceipt({ hash: setRelayerHash });
+const setup=await publicClient.waitForTransactionReceipt({ hash: setRelayerHash });
+if (setup.status!=="success" || (await publicClient.readContract({address:linkDrop,abi:art("KovaLinkDrop").abi,functionName:"claimRelayer"})).toLowerCase()!==relayer.toLowerCase()) throw new Error(`Relayer setup was not confirmed: ${setRelayerHash}`);
 
 const deployment = {
   chainId: aevum.id,
-  rpc: AEVUM_RPC,
+  rpc: new URL(AEVUM_RPC).origin,
   tusd8: TUSD8_ADDRESS,
   registry,
   checkout,

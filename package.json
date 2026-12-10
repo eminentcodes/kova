@@ -1,5 +1,5 @@
 {
-  "name": "kova-pay",
+  "name": "kova",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,12 +8,18 @@
     "build": "next build",
     "start": "next start",
     "compile": "node contracts/compile.mjs",
+    "check:shanghai": "node scripts/check-shanghai.mjs",
     "keys": "node scripts/generate-keys.mjs",
     "deploy": "node --env-file=.env.local contracts/deploy.mjs",
     "seed": "node --env-file=.env.local scripts/seed-demo.mjs",
     "verify-merchant": "node --env-file=.env.local scripts/verify-merchant.mjs",
     "fund-demo": "node --env-file=.env.local scripts/fund-demo.mjs",
-    "smoke": "node --env-file=.env.local scripts/smoke-test.mjs"
+    "smoke": "node --env-file=.env.local scripts/smoke-test.mjs",
+    "selftest": "node scripts/selftest.mjs",
+    "test:mobile": "node scripts/check-mobile.mjs",
+    "test:local": "node scripts/test-local.mjs",
+    "test:wallet": "node scripts/test-local.mjs --browser",
+    "test": "npm run compile && npm run check:shanghai && npm run selftest && tsc --noEmit"
   },
   "dependencies": {
     "@noble/hashes": "^2.0.1",
@@ -22,7 +28,7 @@
     "qrcode": "^1.5.4",
     "react": "19.1.1",
     "react-dom": "19.1.1",
-    "viem": "2.58.10"
+    "viem": "^2.58.10"
   },
   "devDependencies": {
     "@openzeppelin/contracts": "^5.4.0",
@@ -30,7 +36,11 @@
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "autoprefixer": "^10.4.21",
+    "jiti": "1.21.7",
+    "postcss": "^8.5.6",
     "solc": "0.8.24",
+    "tailwindcss": "^3.4.17",
     "typescript": "^5.9.3"
   }
 }

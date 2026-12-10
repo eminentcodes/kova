@@ -207,7 +207,7 @@ For the demo, seed three merchants: Lagos Artisan Coffee, Ada's Studio, and Mush
 3. The page shows the registered business name, handle, payout address, USD amount, NGN amount, fee, and expiry.
 4. If the merchant is not verified, the page shows an amber warning. The contract refuses unverified merchants for POS payments.
 5. Customer connects a wallet that holds tUSD8 and zero tQDAY.
-6. Customer taps "Approve and pay." The wallet signs an EIP-3009 `TransferWithAuthorization`; it does not send a transaction.
+6. Customer taps "Approve and pay." The wallet signs an EIP-3009 `ReceiveWithAuthorization`; it does not send a transaction.
 7. The app posts the signature to the relayer. The relayer simulates, submits, and returns the tx hash.
 8. Both sides get a receipt link.
 
