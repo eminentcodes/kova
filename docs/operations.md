@@ -30,7 +30,9 @@ Before there are contract addresses, `GET /api/health` returns `503` with `reaso
 
 ## Host on Vercel
 
-Import `eminentcodes/kova` from GitHub in **Create New → Project**. Use the repository root (`.`) and the Next.js preset. The [Vercel config](../vercel.json) uses `npm ci` and `npm run build` with Node 22.x. Leave Output Directory on the framework default: quote, relay and receipt checks need Node route handlers, not a static export. Vercel builds the web app; it does not redeploy the Aevum contracts.
+Import `eminentcodes/kova` with the **Next.js** preset. Under **Settings → Build and Deployment → Root Directory**, leave the path blank (or choose `.` in the folder picker). This is the top level containing `package.json`, `vercel.json` and `app/`. Do not choose `app/` or `demo/`. Leave **Output Directory** on its framework default. The [build config](../vercel.json) runs npm in the selected directory using Node 22.x. It builds the web app, not the Aevum contracts.
+
+If a log says Next.js compiled but Vercel could not find `/vercel/build/demo/.next`, clear `demo` from **Root Directory**, save, then redeploy the latest `main` commit. Changing **Output Directory** to `demo/.next` will not fix it: `demo/` contains the film sources, not the Next.js app.
 
 For a UI preview, deploy without secrets. `/` opens the landing page and `/app` opens the merchant app. Without contract addresses, `/api/health` must return `503` with `contracts_not_configured`. Don’t give a preview deployment funded keys just to make its health check green.
 
