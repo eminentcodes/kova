@@ -15,9 +15,9 @@ CACHE = ROOT / '.cache/demo/voice'
 PLAN = json.loads((ROOT / 'demo/story.json').read_text(encoding='utf8'))
 
 
-async def generate(scene):
-    stamp = hashlib.sha256(('\0'.join([PLAN['voice'], PLAN['rate'], scene['text']])).encode()).hexdigest()
-    audio = CACHE / (scene['id'] + '.mp3')
+async def generate(scene, *, directory=CACHE, voice=PLAN['voice'], rate=PLAN['rate']):
+    stamp = hashlib.sha256(('\0'.join([voice, rate, scene['text']])).encode()).hexdigest()
+    audio = directory / (scene['id'] + '.mp3')
     data = audio.with_suffix('.json')
     if audio.exists() and data.exists() and json.loads(data.read_text())['stamp'] == stamp:
         return
@@ -25,7 +25,7 @@ async def generate(scene):
         chunks = bytearray()
         words = []
         try:
-            speech = edge_tts.Communicate(scene['text'], voice=PLAN['voice'], rate=PLAN['rate'], boundary='WordBoundary', connect_timeout=15, receive_timeout=40)
+            speech = edge_tts.Communicate(scene['text'], voice=voice, rate=rate, boundary='WordBoundary', connect_timeout=15, receive_timeout=40)
             async for part in speech.stream():
                 if part['type'] == 'audio':
                     chunks.extend(part['data'])
@@ -35,7 +35,7 @@ async def generate(scene):
                 raise RuntimeError('No usable speech or word timestamps')
             audio.write_bytes(chunks)
             data.write_text(json.dumps({'stamp': stamp, 'words': words}), encoding='utf8')
-            print(scene['id'], PLAN['voice'], len(words), 'words', flush=True)
+            print(scene['id'], voice, len(words), 'words', flush=True)
             return
         except Exception:
             if attempt == 2:
