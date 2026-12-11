@@ -28,6 +28,25 @@ The deployer needs native tQDAY. So does the shop owner for their one-time profi
 
 Before there are contract addresses, `GET /api/health` returns `503` with `reason: contracts_not_configured`. That’s expected; balances and receipts aren’t seeded to make the books look active.
 
+## Host on Vercel
+
+Import `eminentcodes/kova` from GitHub in **Create New → Project**. Use the repository root (`.`) and the Next.js preset. The [Vercel config](../vercel.json) uses `npm ci` and `npm run build` with Node 22.x. Leave Output Directory on the framework default: quote, relay and receipt checks need Node route handlers, not a static export. Vercel builds the web app; it does not redeploy the Aevum contracts.
+
+For a UI preview, deploy without secrets. `/` opens the landing page and `/app` opens the merchant app. Without contract addresses, `/api/health` must return `503` with `contracts_not_configured`. Don’t give a preview deployment funded keys just to make its health check green.
+
+For an instance accepting **test payments**, set the following in the project’s **Production** environment and redeploy:
+
+| Setting | Value or source |
+| --- | --- |
+| `NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_CHAIN_ID`, `NEXT_PUBLIC_TUSD8_ADDRESS` | `rpc`, `chainId` and `tusd8` in the [public manifest](../deployments/aevum.json). |
+| `NEXT_PUBLIC_REGISTRY_ADDRESS`, `NEXT_PUBLIC_CHECKOUT_ADDRESS`, `NEXT_PUBLIC_QUOTE_SIGNER_ADDRESS`, `NEXT_PUBLIC_DEPLOY_BLOCK` | `registry`, `checkout`, `quoteSigner` and `deployBlock` from that same manifest. Public values must be present at build time. Leave the legacy link-drop address unset. |
+| `RELAYER_PRIVATE_KEY`, `QUOTE_SIGNER_PRIVATE_KEY` | Server only. Use the funded test relayer and the signer that matches the deployed checkout. |
+| `PQC_KEY_ID`, `PQC_PUBLIC_KEY_BASE64`, `PQC_SECRET_KEY_BASE64` | The matching receipt issuer ID and key pair. Keep the secret key server only so prior receipts from this issuer can still be checked. |
+
+Do not import `.env.local` wholesale or provide operator, treasury, or demo-user private keys. Fund the **relayer** with test tQDAY and verify the shop separately. After deployment, check `/api/health` for HTTP `200` and `sponsorshipAvailable: true` before issuing a test bill. If it returns `503`, the interface can still load, but that is not a successful checkout test.
+
+The [upload allowlist](../.vercelignore) only admits the app, its dependencies’ manifests, static assets and build configuration. Demo media, raw captures, local keys and caches are not part of the deployment. Relay quotas and reservations are currently in process memory; use a shared, atomic store before treating those limits as a public, multi-instance spending control.
+
 ## Keep customer gas sponsored
 
 The default 0.5% fee comes out of the merchant’s tUSD8 proceeds. It cannot cover a native gas charge. The treasury funds a separate relayer with tQDAY.

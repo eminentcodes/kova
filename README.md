@@ -44,6 +44,7 @@ See the [recorded local Anvil sale](PROOFS.md#recorded-sale): the buyer paid 10 
 | --- | --- |
 | [Loom & Hem payment](demo/README.md#verify-the-sale) | Check the ₦15,000 order against its settlement event and signed receipt. |
 | [Judge’s guide](JUDGE.md) | Follow the merchant and buyer screens; see what each check should show. |
+| [Submission description](docs/submission.md) · [Vercel setup](docs/operations.md#host-on-vercel) | Copy the tagline, problem, features and sponsor integrations, or configure a hosted testnet instance. |
 | [Proofs](PROOFS.md) · [signed receipt](docs/proofs/anvil/receipt.json) | Inspect a settled local bill, its checkout event, fees and receipt seal. No account or faucet needed. |
 | [Public Aevum deployments](PROOFS.md#public-aevum-deployment) | Open both creation transactions or verify the bytecode and settings yourself. |
 | [Run locally](#run-locally) | Open the landing page and main app. A fresh clone shows **Awaiting deployment**, not sample sales. |
