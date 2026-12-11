@@ -6,6 +6,11 @@ out/
 .env.*.local
 contracts/out/
 .cache/
+*.mp4
+*.webm
+*.mov
+*.m4v
+*.mkv
 deployments/demo-wallets.json
 *.log
 .DS_Store

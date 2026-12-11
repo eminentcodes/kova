@@ -19,7 +19,7 @@ At verification, deployment cost **0.0024272076 tQDAY** in total. The relayer he
 
 ## Payment in the film
 
-The [two-minute demo](demo/kova-demo.mp4) records a different order from the fixed-rate coffee test below. Loom & Hem quoted ₦15,000 using the published USD/NGN feed. A disposable buyer wallet authorized **10.893402 tUSD8** in the running app. The local checkout event and balance reads show **10.838935** to the shop, **0.054467** to the treasury, and **zero native gas** from the buyer.
+The [Loom & Hem recording notes](demo/README.md#verify-the-sale) cover a different order from the fixed-rate coffee test below. The shop quoted ₦15,000 using the published USD/NGN feed. A disposable buyer wallet authorized **10.893402 tUSD8** in the running app. The local checkout event and balance reads show **10.838935** to the shop, **0.054467** to the treasury, and **zero native gas** from the buyer.
 
 Verify the exact [signed receipt](demo/proof/receipt.json) and [raw event](demo/proof/run.json) with `npm run proof:verify -- demo/proof 9414814732a625e6f0d232d95d2d5a50f28c7e9dc1a83bc4b2bbd55bcc989114`. This sale ran on Anvil, chain `3148006`, block `10`; it has no public explorer link. The public Aevum records above verify deployments, not this payment.
 

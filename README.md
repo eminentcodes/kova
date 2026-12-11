@@ -1,4 +1,4 @@
-> **Judging Kova?** [Watch the two-minute wallet demo](demo/kova-demo.mp4), [verify the payment in the film](demo/README.md#verify-the-sale), or open the [judge’s guide](JUDGE.md).
+> **Judging Kova?** Start with the [judge’s guide](JUDGE.md) or [verify the wallet payment](demo/README.md#verify-the-sale). No video or funded wallet is needed to check the receipt.
 
 <div align="center">
 
@@ -42,7 +42,7 @@ See the [recorded local Anvil sale](PROOFS.md#recorded-sale): the buyer paid 10 
 
 | Open | What you can do |
 | --- | --- |
-| [Two-minute film](demo/kova-demo.mp4) · [captions](demo/kova.en.vtt) | Watch a tailor issue a bill, a separate wallet authorize it, and the shop check the receipt. The final 27 seconds explain the public Aevum contracts and stack. |
+| [Loom & Hem payment](demo/README.md#verify-the-sale) | Check the ₦15,000 order against its settlement event and signed receipt. |
 | [Judge’s guide](JUDGE.md) | Follow the merchant and buyer screens; see what each check should show. |
 | [Proofs](PROOFS.md) · [signed receipt](docs/proofs/anvil/receipt.json) | Inspect a settled local bill, its checkout event, fees and receipt seal. No account or faucet needed. |
 | [Public Aevum deployments](PROOFS.md#public-aevum-deployment) | Open both creation transactions or verify the bytecode and settings yourself. |

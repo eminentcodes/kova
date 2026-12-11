@@ -1,6 +1,6 @@
 # Would you hand it over?
 
-[Play or download the 1080p film](https://github.com/eminentcodes/kova/raw/refs/heads/main/demo/kova-demo.mp4) · [Smaller 720p copy](kova-demo-720p.mp4) · [Local master](kova-demo.mp4) · [English captions](kova.en.vtt) · [Poster](poster.jpg)
+The video and its media exports stay on the recording machine. This repository contains the script and [signed payment proof](#verify-the-sale); neither requires uploading the film.
 
 A tailor has a uniform ready for pickup. The person at the counter has a screenshot. The film follows the bill until the tailor has something better: a settled order they can check on their own screen.
 
@@ -33,6 +33,6 @@ The [timecoded script](story.json) also sets the Bountiq narrator preset: Micros
 1. Install the app with `npm ci` and `npm run compile`. For capture, use the [wallet browser prerequisites](../docs/operations.md#browser-checks): Anvil, Chromium, Playwright Core and its video encoder. Set `KOVA_ANVIL`, `KOVA_CHROME` or `KOVA_PLAYWRIGHT` for nonstandard paths. The quote needs the published rate feed. No `.env.local` or funded public wallet is required.
 2. Run `node scripts/test-local.mjs --capture-demo`. It starts a fresh local chain and an isolated app, records both browser contexts and checks balances, receipt and tamper rejection. Raw footage and the new public proof files go in `.cache/demo/`. A rerun will have different wallets, transaction, exchange rate and receipt. Never substitute one run’s proof for another’s footage.
 3. With Python 3.11+, FFmpeg and FFprobe available, install `python -m pip install -r demo/requirements.txt`. Run `python demo/voice.py` (sends narration text only to the speech service), then `python demo/audio.py` (offline score, mix and captions).
-4. Run `python demo/render.py --stills` and review `.cache/demo/contact.jpg`, especially the signed amount and **Bill paid**. Adjust the edit points for a new take if needed. `python demo/render.py --workers 2` exports the 1080p60 MP4 together with that take’s receipt. Run `node demo/check.mjs` before publishing; update any pinned proof references if the take changes.
+4. Run `python demo/render.py --stills` and review `.cache/demo/contact.jpg`, especially the signed amount and **Bill paid**. Adjust the edit points for a new take if needed. `python demo/render.py --workers 2` exports the 1080p60 MP4 together with that take’s receipt. Run `node demo/check.mjs` to verify the local export; update any pinned proof references if the take changes.
 
-For a smaller upload, run `python demo/render.py --share` on the finished master. It keeps the narration, score and English subtitle track. The published master measured −17.3 LUFS integrated and −1.6 dBTP; these are signal measurements, not a listening review.
+For a smaller local copy, run `python demo/render.py --share` on the finished master. Despite its name, this command only encodes a file on disk; it does not upload anything.

@@ -1,6 +1,6 @@
 # Judge’s guide: Kova
 
-[Two-minute demo](demo/kova-demo.mp4) · [Desktop landing page](docs/readme/landing-desktop.png) · [Proof index](PROOFS.md) · [Run the app](README.md#run-locally)
+[Wallet-demo proof](demo/README.md#verify-the-sale) · [Desktop landing page](docs/readme/landing-desktop.png) · [Proof index](PROOFS.md) · [Run the app](README.md#run-locally)
 
 **Review question:** Can a buyer see which business will receive their money, approve just one bill, and later check a receipt against the settled sale? The interface, a signed example and the contract test give you three different ways to answer. You don’t need a funded wallet for any of the steps below.
 
@@ -17,7 +17,7 @@ Run `npm ci` with Node.js 22+, then `npm run dev`. Open `http://localhost:3000`.
 
 ## 2. Check a receipt, not a screenshot
 
-**For the payment you see in the film:** run `npm run proof:verify -- demo/proof`. The ₦15,000 bill settled for **10.893402 tUSD8**, of which **10.838935** reached Loom & Hem. The buyer spent zero native gas, and changing the saved amount invalidates the seal. The [record and chapter list](demo/README.md) identify the footage, wallets and network. The coffee example below is a separate run.
+**For the Loom & Hem payment:** run `npm run proof:verify -- demo/proof`. The ₦15,000 bill settled for **10.893402 tUSD8**, of which **10.838935** reached the shop. The buyer spent zero native gas, and changing the saved amount invalidates the seal. The [recording notes](demo/README.md) explain which wallets and network were used. The coffee example below is a separate run.
 
 From the project root, run `npm run proof:verify`. This reads the [saved receipt](docs/proofs/anvil/receipt.json) and [run record](docs/proofs/anvil/run.json). It makes no RPC calls and sends no funds. Compare the printed transaction, block and key fingerprint with [the recorded sale](PROOFS.md#recorded-sale).
 
