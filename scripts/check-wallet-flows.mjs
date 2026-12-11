@@ -16,8 +16,8 @@ const link = (scope,name)=>scope.getByRole("link",{name,exact:true});
 const signatures=new WeakMap();
 const checked = async response=>{ const body=await response.json(); assert(response.ok(),`HTTP ${response.status()} for ${new URL(response.url()).pathname}: ${body.error||"request failed"}`); return body; };
 
-async function walletPage(browser, origin, account, fixture, errors) {
-  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:"reduce",permissions:["clipboard-read","clipboard-write"]});
+export async function walletPage(browser, origin, account, fixture, errors, contextOptions={},authorize) {
+  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:"reduce",permissions:["clipboard-read","clipboard-write"],...contextOptions});
   let connected=false, network=31337;
   await context.exposeBinding("kovaTestWallet",async({page,frame},{method,params=[]})=>{
     assert(frame===page.mainFrame() && new URL(frame.url()).origin===origin);
@@ -31,6 +31,7 @@ async function walletPage(browser, origin, account, fixture, errors) {
       const data=JSON.parse(params[1]); assert.equal(Number(data.domain.chainId),fixture.chain.id);
       const target={ReceiveWithAuthorization:fixture.token,Claim:fixture.transfer,Refund:fixture.transfer}[data.primaryType];
       assert(target && target.toLowerCase()===data.domain.verifyingContract.toLowerCase());
+      if(authorize) await authorize(page,data);
       signatures.set(page,(signatures.get(page)||0)+1);
       return account.signTypedData(data);
     }
@@ -114,7 +115,7 @@ async function exercise(browser,origin,fixture,restartAt) {
   assert.deepEqual(errors,[]); console.log(`PASS: escrow, public ID status, private recipient claim and expired sender refund on local chain ${chain.id}; users spent zero native gas`);
 }
 
-export async function checkWalletFlows(fixture) {
+export async function checkWalletFlows(fixture,scenario=exercise) {
   const {root,chain}=fixture; assert(chain.id>=3133700 && chain.id<3233700 && new URL(chain.rpcUrls.default.http[0]).hostname==="127.0.0.1");
   const {chromium}=await import(process.env.KOVA_PLAYWRIGHT?pathToFileURL(resolve(process.env.KOVA_PLAYWRIGHT)).href:"playwright-core");
   const base=join(root,".cache"); await mkdir(base,{recursive:true}); const parent=await realpath(base); const directory=await mkdtemp(join(parent,"wallet-e2e-"));
@@ -135,7 +136,7 @@ export async function checkWalletFlows(fixture) {
     for(const item of ["app","components","lib","public","package.json","package-lock.json","next.config.mjs","next-env.d.ts","tsconfig.json","postcss.config.mjs","tailwind.config.ts"]) await cp(join(root,item),join(directory,item),{recursive:true});
     await symlink(join(root,"node_modules"),join(directory,"node_modules"),process.platform==="win32"?"junction":"dir"); linked=true;
     const build=spawn(process.execPath,[next,"build"],{cwd:directory,env,stdio:"inherit",windowsHide:true}); assert.equal((await once(build,"exit"))[0],0,"Wallet-test production build failed");
-    await start(); browser=await chromium.launch({executablePath:process.env.KOVA_CHROME||undefined}); await exercise(browser,origin,fixture,start);
+    await start(); browser=await chromium.launch({executablePath:process.env.KOVA_CHROME||undefined}); await scenario(browser,origin,fixture,start);
   } catch(error) {
     const redact=value=>String(value).replace(/0x[\da-f]{64,}/gi,"[redacted]");
     if(error instanceof Error) {error.message=redact(error.message);error.stack=redact(error.stack||error.message);throw error;}

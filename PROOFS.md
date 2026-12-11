@@ -17,6 +17,12 @@ After `npm ci`, run `npm run proof:aevum`. The [read-only verifier](scripts/veri
 
 At verification, deployment cost **0.0024272076 tQDAY** in total. The relayer held **0 tQDAY** then; the funding preview called for **0.02 tQDAY**. That preview sent no funds. The public checkout address is real, but this document does not claim a settled public customer payment.
 
+## Payment in the film
+
+The [two-minute demo](demo/kova-demo.mp4) records a different order from the fixed-rate coffee test below. Loom & Hem quoted ₦15,000 using the published USD/NGN feed. A disposable buyer wallet authorized **10.893402 tUSD8** in the running app. The local checkout event and balance reads show **10.838935** to the shop, **0.054467** to the treasury, and **zero native gas** from the buyer.
+
+Verify the exact [signed receipt](demo/proof/receipt.json) and [raw event](demo/proof/run.json) with `npm run proof:verify -- demo/proof 9414814732a625e6f0d232d95d2d5a50f28c7e9dc1a83bc4b2bbd55bcc989114`. This sale ran on Anvil, chain `3148006`, block `10`; it has no public explorer link. The public Aevum records above verify deployments, not this payment.
+
 ## Recorded sale
 
 [Signed receipt JSON](docs/proofs/anvil/receipt.json) · [Public run record and raw event](docs/proofs/anvil/run.json) · [Offline verifier](scripts/verify-proof.mjs)

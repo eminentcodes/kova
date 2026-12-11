@@ -71,10 +71,11 @@ async function run() {
   const topUp={reader:client,chainId,checkout,token,relayer:relayer.address,target:parseEther("0.02")};
   const treasuryWallet=createWalletClient({...options,account:treasury});
   async function fundSponsor() {return fundCheckoutGas({...topUp,wallet:treasuryWallet});}
-  if(process.argv.includes("--browser")) {
+  if(process.argv.includes("--browser") || process.argv.includes("--capture-demo")) {
     await fundSponsor();
     const {checkWalletFlows}=await import("./check-wallet-flows.mjs");
-    return checkWalletFlows({root,chain,client,test,operator,operatorWallet,payer,sender,recipient,treasury,relayer,registry,checkout,token,transfer,balance,writeRegistry,legacyTransfer,fundSponsor});
+    const capture=process.argv.includes("--capture-demo") ? (await import("../demo/capture.mjs")).capture : undefined;
+    return checkWalletFlows({root,chain,client,test,operator,operatorWallet,payer,sender,recipient,treasury,relayer,registry,checkout,token,transfer,balance,writeRegistry,legacyTransfer,fundSponsor},capture);
   }
   async function route(path,{params={},query="",body,status=200}={}) {
     const method=body===undefined?"GET":"POST", handler=load(resolve(root,`app/api/${path}/route.ts`))[method];
