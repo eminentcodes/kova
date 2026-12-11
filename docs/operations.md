@@ -2,6 +2,8 @@
 
 You can [open the app locally](../README.md#run-locally) without keys. Use this guide if you intend to deploy contracts and issue payable test bills. Keep the operator wallet separate from the web server.
 
+**For this deployment, do not redeploy.** The [Aevum manifest](../deployments/aevum.json) contains the existing registry, checkout, quote signer and deployment block. Run `npm run proof:aevum` to check them without a wallet. Use the manifest values for `NEXT_PUBLIC_REGISTRY_ADDRESS`, `NEXT_PUBLIC_CHECKOUT_ADDRESS`, `NEXT_PUBLIC_QUOTE_SIGNER_ADDRESS` and `NEXT_PUBLIC_DEPLOY_BLOCK` when configuring a frontend for this instance. Only its operator has the corresponding server keys. Contract deployment alone does not fund the relayer or verify a shop.
+
 ## Network and funds
 
 These are the [network defaults in the app](../lib/chain.ts), not a report of RPC or faucet availability.
@@ -20,7 +22,7 @@ The deployer needs native tQDAY. So does the shop owner for their one-time profi
 
 1. With Node.js 22+ and npm, run `npm ci`, then `npm test`. The compiler writes the ABIs to `lib/abi/` and the deployment artifacts to `contracts/out/`.
 2. On the operator’s machine, run `npm run keys`. It creates missing role keys in `.env.local` and prints wallet addresses. Fund the **operator address** with testnet tQDAY. Keep the file out of Git; see [`.env.example`](../.env.example) for configuration names.
-3. Run `npm run deploy` only when you intend to send testnet transactions. It deploys the business verification and checkout contracts, writes `deployments/aevum.json`, and updates the local public contract addresses. It refuses to overwrite an existing deployment. New deployments do not include personal transfers.
+3. Skip deployment for the recorded instance. For a separate new instance with no existing deployment information, `npm run deploy` sends the two creation transactions, writes `deployments/aevum.json`, and updates the local public contract addresses. It refuses to overwrite an existing deployment. New deployments do not include personal transfers.
 4. Fund the relayer from the treasury (below). For a hosted app, set the public addresses at **build time** and configure the relayer, quote signer and receipt-signing keys on the server only. Never give the web app the operator or treasury signing key. Restart the local server or rebuild the hosted app after changing public addresses.
 5. In **Profile**, register the shop with its payout wallet. On the operator’s machine run `npm run verify-merchant -- <handle> true`, replacing `<handle>` with the registered handle. Refresh the profile, then choose the verified business in **Checkout**. The customer uses an injected EVM wallet holding test tUSD8.
 

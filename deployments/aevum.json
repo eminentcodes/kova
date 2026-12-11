@@ -1,0 +1,17 @@
+{
+  "chainId": 44005,
+  "rpc": "https://rpc-test.qday.info",
+  "tusd8": "0x456569838f1d43009A91ebA4263147Afd7233483",
+  "registry": "0x3a20ad381723d249c1d4835edabd48c849d67cc5",
+  "checkout": "0x7cccbfe106f3e07869035ec6783e9bf9eec0227f",
+  "deployBlock": 5370264,
+  "transactions": {
+    "registry": { "hash": "0x7f443d2ab4d102d40aae5f635a995b8099cca217244d5dbf4d06c2796e698847", "block": 5370264 },
+    "checkout": { "hash": "0x082abdab1c14490a6ed6ea173f5d813a3d45f7032ebd307ca3f8a11e620e75ef", "block": 5370275 }
+  },
+  "deployer": "0x7308013CB6f0af6348EfeB694065A18436E150dc",
+  "relayer": "0x80832A3829679CC0Fc5003f5c1d3eB5b40c9bDb5",
+  "quoteSigner": "0x44e358ee625F1B973F1D718E2567892b1d6085D0",
+  "treasury": "0x7308013CB6f0af6348EfeB694065A18436E150dc",
+  "deployedAt": "2026-12-10T23:46:04.954Z"
+}

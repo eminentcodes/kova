@@ -19,6 +19,8 @@
     "selftest": "node scripts/selftest.mjs",
     "test:mobile": "node scripts/check-mobile.mjs",
     "test:local": "node scripts/test-local.mjs",
+    "proof:verify": "node scripts/verify-proof.mjs",
+    "proof:aevum": "node scripts/verify-deployment.mjs",
     "test:wallet": "node scripts/test-local.mjs --browser",
     "test": "npm run compile && npm run check:shanghai && npm run selftest && tsc --noEmit"
   },

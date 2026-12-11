@@ -80,6 +80,10 @@ const deployment = {
   registry,
   checkout,
   deployBlock: Number(registryReceipt.blockNumber),
+  transactions: {
+    registry: { hash: registryReceipt.transactionHash, block: Number(registryReceipt.blockNumber) },
+    checkout: { hash: checkoutReceipt.transactionHash, block: Number(checkoutReceipt.blockNumber) },
+  },
   deployer: account.address,
   relayer,
   quoteSigner,

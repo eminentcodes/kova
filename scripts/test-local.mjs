@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes, randomInt } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
 import { mock } from "node:test";
@@ -115,6 +115,7 @@ async function run() {
   assert.match((await route("relay/pay",{body:payment,status:503})).error,/treasury/);
   assert.equal((await route("orders/[id]",{params:{id:quote.orderId}})).paid,false);
   await fundSponsor();const gasBefore=await client.getBalance({address:relayer.address});
+  const payerGasBefore=await client.getBalance({address:payer.address});
   const {hash}=await route("relay/pay",{body:payment});
   const gasReceipt=await client.getTransactionReceipt({hash});assert.equal(gasReceipt.from.toLowerCase(),relayer.address.toLowerCase());
   assert.equal(gasBefore-await client.getBalance({address:relayer.address}),gasReceipt.gasUsed*gasReceipt.effectiveGasPrice);
@@ -128,6 +129,18 @@ async function run() {
   const {sealed,onchain}=await route("receipt",{query:`?tx=${hash}&fx=${Buffer.from(JSON.stringify(quoted.fx)).toString("base64url")}`});
   assert(onchain.fxMatched); assert.equal(sealed.receipt.net,"9.95"); assert.equal((await route("receipt",{query:`?orderId=${quote.orderId}`})).sealed.receipt.txHash,hash);
   assert((await route("receipt/verify",{body:{sealed}})).valid); assert(!(await route("receipt/verify",{body:{sealed:{...sealed,receipt:{...sealed.receipt,amount:"15"}}}})).valid);
+  if(process.argv.includes("--export-proof")) {
+    const directory=resolve(root,".cache","local-sale"), issuer=await route("pqc");
+    const logs=gasReceipt.logs.filter(log=>log.address.toLowerCase()===checkout.toLowerCase());
+    assert.equal(logs.length,1); assert.equal(issuer.publicKey,sealed.publicKey);
+    const record={network:"disposable-anvil",chainId,rateFixture:"1500 NGN per test dollar",issuer:{algorithm:issuer.algorithm,keyId:issuer.keyId,publicKey:issuer.publicKey},
+      txHash:hash,blockNumber:Number(gasReceipt.blockNumber),blockHash:gasReceipt.blockHash,status:gasReceipt.status,checkout:gasReceipt.to,relayer:gasReceipt.from,
+      event:{address:logs[0].address,topics:logs[0].topics,data:logs[0].data},gasUsed:String(gasReceipt.gasUsed),effectiveGasPriceWei:String(gasReceipt.effectiveGasPrice),
+      relayerDebitWei:String(gasBefore-await client.getBalance({address:relayer.address})),payerGasBeforeWei:String(payerGasBefore),payerGasAfterWei:String(await client.getBalance({address:payer.address}))};
+    mkdirSync(directory,{recursive:true});
+    for(const [name,contents] of [["receipt",sealed],["run",record]]) writeFileSync(resolve(directory,`${name}.json`),JSON.stringify(contents,null,2)+"\n");
+    console.log("Exported the signed local receipt and public run record to .cache/local-sale/.");
+  }
   console.log("PASS: verified merchant, signed checkout, 9.95 net + 0.05 fee, activity, receipt by transaction and order, original and changed seals");
   async function createTransfer() {
     await route("linkdrops/prepare",{body:{},status:410});await route("linkdrops",{body:{},status:410});
