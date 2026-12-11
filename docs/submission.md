@@ -2,22 +2,23 @@
 
 **Tagline:** Naira on the bill. Dollars in the till.
 
-**Short description:** Kova turns a naira price into a QR code or payment link. Customers pay in test dollars, and the shop knows the money arrived before the goods leave the counter.
+**Short description:** Kova lets shops price in naira and take digital dollars by QR code or WhatsApp link. The cashier gets a signed receipt, not a customer’s screenshot.
 
-## The problem
+## The problem we are solving
 
-Picture a Lagos tailor with a school uniform ready for pickup. The child’s aunt is at the counter. Her mum is at work and sends a screenshot for ₦15,000. The name and amount look right. Should the tailor hand over the uniform?
+Sub-Saharan Africa received [more than $205 billion in on-chain crypto transfers](https://www.chainalysis.com/blog/subsaharan-africa-crypto-adoption-2025/) from July 2024 through June 2025, according to Chainalysis. Its [report for July 2023 through June 2024](https://www.chainalysis.com/blog/subsaharan-africa-crypto-adoption-2024/) put stablecoins at about 43% of the region’s crypto transaction volume. Those figures include exchange activity; they don’t measure what people spent in shops. At the counter, three problems remain.
 
-That family is an illustration. The loss Lagos shopkeeper Chineye Okoro [described to *PUNCH*](https://punchng.com/how-fake-alerts-network-glitches-undermine-digital-trust-in-lagos-markets/) was real: a credit alert on her own phone persuaded her to hand over ₦57,000 in goods. Her bank found no deposit. She said the loss was nearly a week’s profit.
+**Enough for the bill, but not the fee.** A parent with 50 tUSD8 in their wallet can afford a 10 tUSD8 purchase. But an ordinary transfer on Aevum still won’t go through without [a second token, tQDAY](operations.md#network-and-funds), to pay the network fee.
 
-Switching to digital dollars doesn’t settle the question by itself. A genuine transfer can reach the wrong wallet if someone swaps a QR sticker. A buyer can also have 50 tUSD8, owe just 10, and still be unable to send it because the network charges its fee in another token. Kova gives the buyer a shop name to check and the seller a payment record they can trust without asking to see anyone’s phone.
+**Whose wallet is behind the code?** A [swapped QR sticker](https://consumer.ftc.gov/consumer-alerts/2023/12/scammers-hide-harmful-links-qr-codes-steal-your-information) can send the buyer to the wrong place. Copying an address carries a different risk: [researchers studying Ethereum and BNB Smart Chain](https://www.usenix.org/conference/usenixsecurity25/presentation/tsuchiya) traced at least $83.8 million in losses to 6,633 incidents involving lookalike addresses over two years.
+
+**A screenshot isn’t a receipt.** Lagos shopkeeper Chineye Okoro [told *PUNCH*](https://punchng.com/how-fake-alerts-network-glitches-undermine-digital-trust-in-lagos-markets/) that a credit alert appeared on her own phone, so she handed over ₦57,000 in goods. Her bank found no deposit. She said the loss was nearly a week’s profit. [Kuda’s advice to sellers](https://help.kuda.com/en/articles/8943221-protect-yourself-from-fake-transaction-alerts) is to check their own balance rather than trust the buyer’s screen.
 
 ## How it works
 
-1. The tailor registers a business name, handle and payout wallet in **Profile**. A Kova operator verifies the shop. The cashier then enters the price in naira. Kova uses a published USD/NGN rate to quote a fixed tUSD8 amount for five minutes and shows the fee and what the shop will keep.
-2. The aunt can scan the QR at the counter, or the parent can open the same bill from WhatsApp or a text. No one copies a wallet address. The payer checks the shop’s name and amount, then authorizes that bill in a compatible wallet holding tUSD8. The relative collecting the uniform doesn’t need a wallet.
-3. A treasury-funded relayer pays the network fee in tQDAY. The checkout contract rechecks the merchant, settles the order once, and sends the net tUSD8 directly to the shop’s wallet. If the relayer cannot cover gas, checkout stops. It doesn’t pass the cost to the buyer.
-4. **Bill paid** appears on the tailor’s own screen. At closing time, the cashier can look up the receipt by order ID, see the fee and net proceeds, or export recent activity. Both parties can verify a saved receipt; changing its amount breaks the signature without changing the original sale.
+Suppose a Lagos tailor charges ₦15,000 for a school uniform. Once a Kova operator verifies the shop’s payout wallet, the tailor can enter that naira price and issue one bill. The aunt collecting the uniform can scan it at the counter. Her sister at work can open the same bill from WhatsApp and pay instead. The buyer sees the verified shop name and the exact amount in tUSD8, Aevum’s test dollar, before signing for that order. There’s no wallet address to copy.
+
+Kova’s treasury-funded relayer pays the network fee in tQDAY. If it can’t cover the fee, checkout stops rather than asking the buyer to find another token. Once the contract sends the net tUSD8 to the shop’s wallet and records the sale, **Bill paid** appears on the tailor’s own screen. That’s when the uniform can go home. At closing time, the signed receipt shows what the buyer paid, the fee and what the tailor kept. Either party can check a saved copy; changing the amount makes its signature fail.
 
 ## Key features
 
