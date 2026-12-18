@@ -1,0 +1,38 @@
+{
+  "name": "kova",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Instant Naira invoices on WhatsApp, link or QR with ML-DSA-65 cryptographically verified receipts.",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "keys": "node scripts/generate-keys.mjs",
+    "seed": "node scripts/seed-demo.mjs",
+    "test": "node scripts/test-kova.mjs && tsc --noEmit",
+    "test:types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.0.1",
+    "@noble/post-quantum": "0.7.1",
+    "next": "15.5.29",
+    "qrcode": "^1.5.4",
+    "react": "19.1.10",
+    "react-dom": "19.1.10"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/qrcode": "^1.5.5",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "autoprefixer": "^10.4.21",
+    "jiti": "1.21.7",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.9.3"
+  }
+}

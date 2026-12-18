@@ -1,0 +1,129 @@
+/* Styles for the new Web2 workspace controls only. Existing Kova styles remain untouched. */
+.wk button.desk-launch,
+.wk button.desk-link {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+.wk button.desk-launch { background: var(--lime); }
+.wk-code-box {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  border: 1px dashed #b7c4ae;
+  border-radius: 14px;
+  background: #f6f8ef;
+}
+.wk-code-box small { color: var(--sub); font-size: 12px; }
+.wk-code-box strong {
+  color: var(--forest);
+  font-size: 1.8rem;
+  letter-spacing: .06em;
+  line-height: 1.15;
+}
+.desk-chat {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  max-height: 300px;
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: #f8f9f3;
+}
+.desk-bubble {
+  max-width: 88%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.desk-bubble.bot {
+  justify-self: start;
+  background: #fffefa;
+  border: 1px solid var(--rule);
+  color: var(--shade);
+  border-bottom-left-radius: 4px;
+}
+.desk-bubble.user {
+  justify-self: end;
+  background: #e6efcf;
+  border: 1px solid #b9cc9b;
+  color: var(--forest);
+  border-bottom-right-radius: 4px;
+}
+.desk-bubble .wk-text-link { display: inline-flex; margin-top: 8px; }
+.wk-scan-video {
+  display: block;
+  width: 100%;
+  max-height: 280px;
+  object-fit: cover;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: #0b1f16;
+}
+.wk-payload {
+  margin: 0;
+  padding: 12px;
+  max-height: 180px;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: #f5f7ef;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--shade);
+}
+.wk-verify {
+  display: grid;
+  gap: 18px;
+  padding: clamp(20px, 3vw, 32px);
+  border: 1px solid #b8c99f;
+  border-radius: 18px;
+  background: #eef5dc;
+  color: var(--forest);
+  box-shadow: 0 3px 0 #d9e3c9;
+}
+.wk-verify-invalid {
+  border-color: #d7a58e;
+  background: #fff2e9;
+  color: #7c3620;
+  box-shadow: 0 3px 0 #ead2c4;
+}
+.wk-verify-head { display: flex; align-items: flex-start; gap: 14px; }
+.wk-verify-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--forest);
+  color: var(--lime);
+}
+.wk-verify-invalid .wk-verify-icon { background: #9a432b; color: #fff; }
+.wk-verify-head small {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.wk-verify-head h2 {
+  margin: 2px 0 6px;
+  color: inherit;
+  font-size: clamp(1.35rem, 1.2rem + .8vw, 1.85rem);
+  letter-spacing: -.035em;
+}
+.wk-verify-head p { margin: 0; max-width: 62ch; color: inherit; opacity: .88; }
+.wk-verify-grid .wk-rows > div { border-color: #cfdbbc; }
+.wk-verify-invalid .wk-verify-grid .wk-rows > div { border-color: #e2c4b5; }
+.wk-verify .wk-btn.quiet { background: #fffefa; border-color: #c7d0bd; }
+.wk-verify-invalid .wk-btn.quiet { border-color: #d7b6a4; }

@@ -1,0 +1,203 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1180" width="1600" height="1180" role="img" aria-labelledby="title desc">
+  <title id="title">Kova Web2 architecture</title>
+  <desc id="desc">Kova connects the merchant desk, buyer checkout, receipt verifier and WhatsApp chat to Next.js routes and shared Node services. Services use SQLite for the kobo ledger, ML-DSA-65 for receipt signing and verification, and optional Paystack and Twilio adapters. No blockchain layer is present.</desc>
+
+  <defs>
+    <style>
+      .bg { fill: #f8f9f5; }
+      .card { fill: #fffefa; stroke: #d9dfd5; stroke-width: 1.5; }
+      .optional { fill: #f1f4ec; stroke: #aebda5; stroke-width: 1.5; stroke-dasharray: 7 6; }
+      .lane { fill: #f3f5ef; stroke: #d9dfd5; stroke-width: 1.5; }
+      .deep { fill: #0b4032; }
+      .lime { fill: #e2f477; }
+      .tint { fill: #e7efdf; }
+      .line { stroke: #0b4032; stroke-width: 2.2; fill: none; marker-end: url(#arrow); }
+      .thin { stroke: #9bac9b; stroke-width: 1.5; fill: none; }
+      .title { font: 700 38px 'Host Grotesk', 'Segoe UI', Arial, sans-serif; fill: #0b4032; }
+      .subtitle { font: 500 17px 'Host Grotesk', 'Segoe UI', Arial, sans-serif; fill: #556258; }
+      .lane-title { font: 700 14px 'Host Grotesk', 'Segoe UI', Arial, sans-serif; fill: #556258; letter-spacing: 1.4px; }
+      .h { font: 650 20px 'Host Grotesk', 'Segoe UI', Arial, sans-serif; fill: #14251c; }
+      .h-dark { font: 650 20px 'Host Grotesk', 'Segoe UI', Arial, sans-serif; fill: #f8f9f5; }
+      .body { font: 450 14px 'Host Grotesk', 'Segoe UI', Arial, sans-serif; fill: #556258; }
+      .body-dark { font: 450 14px 'Host Grotesk', 'Segoe UI', Arial, sans-serif; fill: #d9e5d7; }
+      .body-s { font: 450 13px 'Host Grotesk', 'Segoe UI', Arial, sans-serif; fill: #556258; }
+      .body-dark-s { font: 450 13px 'Host Grotesk', 'Segoe UI', Arial, sans-serif; fill: #d9e5d7; }
+      .mono { font: 500 13px 'Cascadia Mono', Consolas, monospace; fill: #0b4032; }
+      .mono-light { font: 500 13px 'Cascadia Mono', Consolas, monospace; fill: #e2f477; }
+      .pill { font: 600 11px 'Host Grotesk', 'Segoe UI', Arial, sans-serif; letter-spacing: .7px; }
+      .pill-s { font: 600 11px 'Host Grotesk', 'Segoe UI', Arial, sans-serif; letter-spacing: .4px; }
+      .step { font: 700 13px 'Host Grotesk', 'Segoe UI', Arial, sans-serif; fill: #0b4032; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#0b4032"/>
+    </marker>
+  </defs>
+
+  <rect width="1600" height="1180" class="bg"/>
+
+  <!-- Header -->
+  <rect x="60" y="42" width="44" height="44" rx="11" class="deep"/>
+  <path d="M73 54 L73 75 M73 64 L85 54 M73 64 L86 75" stroke="#e2f477" stroke-width="4" stroke-linecap="round" fill="none"/>
+  <text x="120" y="68" class="title">Kova architecture</text>
+  <text x="120" y="96" class="subtitle">Next.js app + shared Node services + SQLite kobo ledger + ML-DSA-65 receipt engine</text>
+  <rect x="1260" y="46" width="280" height="38" rx="19" class="tint"/>
+  <text x="1400" y="70" text-anchor="middle" class="pill" fill="#0b4032">ZURA HACK · FINTECH &amp; PAYMENTS</text>
+  <line x1="60" y1="122" x2="1540" y2="122" class="thin"/>
+
+  <!-- Lane 1: Experience layer -->
+  <rect x="60" y="152" width="1480" height="188" rx="18" class="lane"/>
+  <text x="82" y="180" class="lane-title">1 · EXPERIENCE LAYER</text>
+
+  <rect x="82" y="198" width="338" height="118" rx="14" class="card"/>
+  <circle cx="108" cy="224" r="13" class="deep"/>
+  <text x="108" y="229" text-anchor="middle" class="mono-light">M</text>
+  <text x="132" y="230" class="h">Merchant desk</text>
+  <text x="104" y="256" class="mono">/dashboard · /dashboard/withdraw</text>
+  <text x="104" y="280" class="body">Create invoice, see balance, withdraw and copy</text>
+  <text x="104" y="301" class="body">the payment link or QR code.</text>
+
+  <rect x="444" y="198" width="338" height="118" rx="14" class="card"/>
+  <circle cx="470" cy="224" r="13" class="deep"/>
+  <text x="470" y="229" text-anchor="middle" class="mono-light">B</text>
+  <text x="494" y="230" class="h">Buyer checkout</text>
+  <text x="466" y="256" class="mono">/pay/[invoiceId] · /receipt/[id]</text>
+  <text x="466" y="280" class="body">Check business, item and locked Naira total.</text>
+  <text x="466" y="301" class="body">Pay with Kova Wallet or guest bank/card.</text>
+
+  <rect x="806" y="198" width="338" height="118" rx="14" class="card"/>
+  <circle cx="832" cy="224" r="13" class="deep"/>
+  <text x="832" y="229" text-anchor="middle" class="mono-light">V</text>
+  <text x="856" y="230" class="h">Receipt verifier</text>
+  <text x="828" y="256" class="mono">/verify · /verify/[receiptId]</text>
+  <text x="828" y="280" class="body">Scan QR or enter ID. Green VERIFIED &amp; SETTLED,</text>
+  <text x="828" y="301" class="body">red TAMPERED RECEIPT, plus a safe tamper test.</text>
+
+  <rect x="1168" y="198" width="350" height="118" rx="14" class="card"/>
+  <circle cx="1194" cy="224" r="13" class="deep"/>
+  <text x="1194" y="229" text-anchor="middle" class="mono-light">W</text>
+  <text x="1218" y="230" class="h">WhatsApp chat</text>
+  <text x="1190" y="256" class="mono">/dashboard/whatsapp · Twilio webhook</text>
+  <text x="1190" y="280" class="body">Link account, send Invoice / Business / Balance,</text>
+  <text x="1190" y="301" class="body">and receive a signed receipt link after settlement.</text>
+
+  <!-- Connector 1 -->
+  <text x="800" y="368" text-anchor="middle" class="mono">HTTPS · JSON APIs · signed session cookie · server-rendered pages</text>
+  <path d="M251 316 L251 388" class="line"/>
+  <path d="M613 316 L613 388" class="line"/>
+  <path d="M975 316 L975 388" class="line"/>
+  <path d="M1343 316 L1343 388" class="line"/>
+
+  <!-- Lane 2: Application and services -->
+  <rect x="60" y="398" width="1480" height="248" rx="18" class="lane"/>
+  <text x="82" y="426" class="lane-title">2 · APPLICATION + SHARED SERVICES</text>
+
+  <rect x="82" y="444" width="310" height="176" rx="14" class="deep"/>
+  <text x="104" y="474" class="h-dark">Next.js App Router</text>
+  <text x="104" y="502" class="body-dark">Pages, client components and route handlers</text>
+  <text x="104" y="526" class="mono-light">app/(workspace) · app/api/*</text>
+  <line x1="104" y1="544" x2="370" y2="544" stroke="#446e60"/>
+  <text x="104" y="568" class="body-dark-s">Server-side validation · JSON errors</text>
+  <text x="104" y="590" class="body-dark-s">Auth guard · QR generation · public keys</text>
+  <text x="104" y="612" class="body-dark-s">No gateway secrets reach the browser.</text>
+
+  <rect x="414" y="444" width="254" height="176" rx="14" class="card"/>
+  <text x="436" y="474" class="h">Auth + users</text>
+  <text x="436" y="501" class="mono">lib/auth.ts · lib/session.ts</text>
+  <text x="436" y="526" class="body">Phone + PIN accounts</text>
+  <text x="436" y="548" class="body">scrypt PIN hashes</text>
+  <text x="436" y="570" class="body">HMAC session cookies</text>
+  <text x="436" y="592" class="body">Buyer demo credit</text>
+  <text x="436" y="614" class="body">WhatsApp link codes</text>
+
+  <rect x="690" y="444" width="320" height="176" rx="14" class="card"/>
+  <text x="712" y="474" class="h">Invoices + ledger</text>
+  <text x="712" y="501" class="mono">lib/services/invoices.ts</text>
+  <text x="712" y="522" class="mono">lib/services/settlement.ts</text>
+  <text x="712" y="548" class="body">Locked Naira request from merchant</text>
+  <text x="712" y="570" class="body">One settleInvoice() path for both rails</text>
+  <text x="712" y="592" class="body">Conditional debit · merchant credit</text>
+  <text x="712" y="614" class="body">Idempotent retries · self-pay blocked</text>
+
+  <rect x="1032" y="444" width="486" height="176" rx="14" class="card"/>
+  <text x="1054" y="474" class="h">Receipts, payouts + WhatsApp</text>
+  <rect x="1054" y="492" width="212" height="46" rx="9" class="tint"/>
+  <text x="1068" y="513" class="body" font-weight="650">Receipts</text>
+  <text x="1068" y="531" class="mono">canonical payload · verify</text>
+  <rect x="1280" y="492" width="214" height="46" rx="9" class="tint"/>
+  <text x="1294" y="513" class="body" font-weight="650">Payouts</text>
+  <text x="1294" y="531" class="mono">resolve bank · debit</text>
+  <rect x="1054" y="550" width="440" height="48" rx="9" class="tint"/>
+  <text x="1068" y="571" class="body" font-weight="650">WhatsApp command service</text>
+  <text x="1068" y="589" class="mono">link · Invoice · Business · Balance · notifySettledReceipt</text>
+
+  <!-- Connector 2 -->
+  <text x="800" y="666" text-anchor="middle" class="mono">shared services use one database transaction boundary and optional outbound adapters</text>
+  <path d="M237 620 L237 686" class="line"/>
+  <path d="M541 620 L541 686" class="line"/>
+  <path d="M850 620 L850 686" class="line"/>
+  <path d="M1275 620 L1275 686" class="line"/>
+
+  <!-- Lane 3: Storage, crypto, optional rails -->
+  <rect x="60" y="696" width="1480" height="312" rx="18" class="lane"/>
+  <text x="82" y="724" class="lane-title">3 · STATE, CRYPTOGRAPHY + OPTIONAL EXTERNAL RAILS</text>
+
+  <rect x="82" y="742" width="380" height="242" rx="14" class="card"/>
+  <text x="104" y="772" class="h">SQLite ledger</text>
+  <text x="104" y="797" class="mono">node:sqlite · WAL · foreign keys</text>
+  <line x1="104" y1="814" x2="438" y2="814" stroke="#d9dfd5"/>
+  <text x="104" y="840" class="mono">users</text><text x="190" y="840" class="body-s">accounts, kobo balances, WhatsApp</text>
+  <text x="104" y="866" class="mono">invoices</text><text x="190" y="866" class="body-s">item, amount, status, rail, ref</text>
+  <text x="104" y="892" class="mono">receipts</text><text x="190" y="892" class="body-s">canonical payload, signature, key ID</text>
+  <text x="104" y="918" class="mono">payouts</text><text x="190" y="918" class="body-s">bank destination, amount, state</text>
+  <text x="104" y="944" class="mono">meta</text><text x="190" y="944" class="body-s">generated keypair + session secret</text>
+  <text x="104" y="968" class="body-s">All money is integer kobo. No floats.</text>
+
+  <rect x="478" y="742" width="400" height="242" rx="14" class="card"/>
+  <text x="500" y="772" class="h">ML-DSA-65 receipt engine</text>
+  <text x="500" y="797" class="mono">NIST FIPS 204 · context kova-receipt-v1</text>
+  <line x1="500" y1="814" x2="856" y2="814" stroke="#d9dfd5"/>
+  <text x="500" y="840" class="body-s"><tspan font-weight="650">Key source:</tspan> env vars, or generated once into meta</text>
+  <text x="500" y="866" class="body-s"><tspan font-weight="650">Canonical form:</tspan> sorted-key JSON encoded as UTF-8</text>
+  <text x="500" y="892" class="body-s"><tspan font-weight="650">Sign:</tspan> canonical bytes + secret key -&gt; Base64 signature</text>
+  <text x="500" y="918" class="body-s"><tspan font-weight="650">Verify:</tspan> recompute payload, check signature + fields</text>
+  <text x="500" y="944" class="body-s">Public key: /api/pqc and /.well-known/kova-pqc.json</text>
+  <rect x="506" y="958" width="344" height="28" rx="14" class="lime"/>
+  <text x="678" y="977" text-anchor="middle" class="pill-s" fill="#0b4032">RECEIPT CRYPTOGRAPHY · NOT A TOKEN OR CHAIN</text>
+
+  <rect x="894" y="742" width="274" height="242" rx="14" class="optional"/>
+  <rect x="916" y="760" width="84" height="24" rx="12" class="tint"/>
+  <text x="958" y="776" text-anchor="middle" class="pill" fill="#0b4032">OPTIONAL</text>
+  <text x="916" y="812" class="h">Paystack adapter</text>
+  <text x="916" y="838" class="mono">lib/paystack.ts</text>
+  <line x1="916" y1="854" x2="1146" y2="854" stroke="#c8d2c2"/>
+  <text x="916" y="878" class="body-s">NGN hosted checkout</text>
+  <text x="916" y="900" class="body-s">Bank account resolution</text>
+  <text x="916" y="922" class="body-s">Transfer recipient + payout</text>
+  <text x="916" y="944" class="body-s">HMAC-SHA512 webhook check</text>
+  <text x="916" y="968" class="body-s">No keys: labelled sandbox rail</text>
+
+  <rect x="1184" y="742" width="334" height="242" rx="14" class="optional"/>
+  <rect x="1206" y="760" width="84" height="24" rx="12" class="tint"/>
+  <text x="1248" y="776" text-anchor="middle" class="pill" fill="#0b4032">OPTIONAL</text>
+  <text x="1206" y="812" class="h">Twilio adapter</text>
+  <text x="1206" y="838" class="mono">lib/twilio.ts</text>
+  <line x1="1206" y1="854" x2="1494" y2="854" stroke="#c8d2c2"/>
+  <text x="1206" y="878" class="body-s">WhatsApp inbound webhook</text>
+  <text x="1206" y="900" class="body-s">X-Twilio-Signature verification</text>
+  <text x="1206" y="922" class="body-s">Outbound replies + receipt notifications</text>
+  <text x="1206" y="944" class="body-s">No keys: in-app simulator + logs</text>
+  <text x="1206" y="968" class="body-s">Only linked merchant / payer get receipts</text>
+
+  <!-- Footer flow strip -->
+  <rect x="60" y="1034" width="1480" height="92" rx="16" class="deep"/>
+  <text x="82" y="1062" class="lane-title" fill="#c7d8c3" style="fill:#c7d8c3">TRANSACTION PATH</text>
+  <text x="82" y="1092" class="body-dark"><tspan class="mono-light">1</tspan> Create invoice -> link + QR</text>
+  <text x="330" y="1092" class="body-dark"><tspan class="mono-light">2</tspan> Pay with wallet or guest rail</text>
+  <text x="600" y="1092" class="body-dark"><tspan class="mono-light">3</tspan> Atomic SQLite settlement</text>
+  <text x="850" y="1092" class="body-dark"><tspan class="mono-light">4</tspan> ML-DSA-65 sign receipt</text>
+  <text x="1090" y="1092" class="body-dark"><tspan class="mono-light">5</tspan> Verify at the door</text>
+  <text x="1320" y="1092" class="body-dark"><tspan class="mono-light">6</tspan> Withdraw to bank</text>
+  <text x="82" y="1116" class="body-dark">Every settled rail enters the same settleInvoice() function. Every receipt is checked against both the signature and the stored settlement record.</text>
+
+  <text x="60" y="1162" class="body" font-size="12">Kova · Web2 architecture · No distributed-ledger, token, wallet-connection or network-fee layer is part of this build.</text>
+</svg>
