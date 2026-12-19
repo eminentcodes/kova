@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, broadcastUser, messageOf } from "@/lib/client";
 import { formatKobo } from "@/lib/money";
 import type { InvoiceView, PublicUser } from "@/lib/types";
@@ -44,9 +44,15 @@ export default function Pay({ id }: { id: string }) {
   const [loadError, setLoadError] = useState("");
   const [tab, setTab] = useState<"wallet" | "bank">("wallet");
   const [payerName, setPayerName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
   const [sandboxOverride, setSandboxOverride] = useState<SandboxAccount | null>(null);
   const [liveCheckout, setLiveCheckout] = useState<{ authorizationUrl: string; reference: string } | null>(null);
   const [settlement, setSettlement] = useState<{ receiptPath: string; verifyPath: string } | null>(null);
+  const [callbackRef, setCallbackRef] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [verifyNote, setVerifyNote] = useState("");
+  const verifiedRef = useRef(false);
   const payJob = useJob();
   const bankJob = useJob();
   const topupJob = useJob();
@@ -79,6 +85,39 @@ export default function Pay({ id }: { id: string }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const reference = params.get("reference") || params.get("trxref");
+    if (!reference) return;
+    setCallbackRef(reference);
+    window.history.replaceState({}, "", window.location.pathname);
+  }, []);
+
+  useEffect(() => {
+    if (!callbackRef || !data || data.invoice.status !== "PENDING" || data.sandbox) return;
+    if (verifiedRef.current) return;
+    verifiedRef.current = true;
+    setVerifying(true);
+    setVerifyNote("");
+    void (async () => {
+      try {
+        const result = await api<
+          SettlementResponse | { status: string; settled: false; message?: string }
+        >("/api/payments/verify", { invoiceId: id, reference: callbackRef });
+        if ("receiptId" in result) {
+          setSettlement({ receiptPath: result.receiptPath, verifyPath: result.verifyPath });
+        } else {
+          setVerifyNote(result.message || "Paystack has not confirmed this payment yet. Waiting for confirmation...");
+        }
+      } catch (reason) {
+        setVerifyNote(messageOf(reason));
+      } finally {
+        setVerifying(false);
+        await load(true);
+      }
+    })();
+  }, [callbackRef, data, id, load]);
 
   useEffect(() => {
     if (!data || data.invoice.status !== "PENDING") return;
@@ -131,6 +170,8 @@ export default function Pay({ id }: { id: string }) {
     const result = await api<InitializeResponse>("/api/payments/initialize", {
       invoiceId: data.invoice.id,
       payerName: payerName.trim() || "Bank transfer guest",
+      email: email.trim() || undefined,
+      phoneNumber: phoneNumber.trim() || undefined,
     });
     if (result.sandbox) {
       setSandboxOverride(result.sandboxAccount);
@@ -144,6 +185,7 @@ export default function Pay({ id }: { id: string }) {
     const result = await api<SettlementResponse>("/api/payments/sandbox-confirm", {
       invoiceId: data.invoice.id,
       payerName: payerName.trim() || "Bank transfer guest",
+      phoneNumber: phoneNumber.trim() || undefined,
     });
     setSettlement({ receiptPath: result.receiptPath, verifyPath: result.verifyPath });
     await load(true);
@@ -326,6 +368,34 @@ export default function Pay({ id }: { id: string }) {
                     disabled={bankJob.busy}
                   />
                 </label>
+                <label className="wk-field">
+                  WhatsApp number for receipt (optional)
+                  <input
+                    value={phoneNumber}
+                    onChange={(event) => setPhoneNumber(event.target.value)}
+                    placeholder="0803 000 0001"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    maxLength={20}
+                    disabled={bankJob.busy}
+                  />
+                </label>
+                {!data.sandbox && (
+                  <label className="wk-field">
+                    Email for Paystack receipt (optional)
+                    <input
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      placeholder="buyer@example.com"
+                      type="email"
+                      autoComplete="email"
+                      maxLength={120}
+                      disabled={bankJob.busy}
+                    />
+                  </label>
+                )}
+                {verifying && <Notice>Confirming your Paystack payment and signing the receipt...</Notice>}
+                {verifyNote && <Notice error>{verifyNote}</Notice>}
 
                 {sandboxAccount ? (
                   <>
@@ -358,8 +428,9 @@ export default function Pay({ id }: { id: string }) {
                 ) : liveCheckout ? (
                   <>
                     <Notice>
-                      Paystack checkout is ready for reference {liveCheckout.reference}. Continue in the secure
-                      checkout window, then return here for your receipt.
+                      Paystack checkout is ready for reference {liveCheckout.reference}. Continue to the secure
+                      checkout, then return here. Kova verifies the payment and opens your signed receipt
+                      automatically.
                     </Notice>
                     <a
                       className="wk-btn primary"

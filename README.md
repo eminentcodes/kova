@@ -25,7 +25,7 @@ The product covers the full counter loop:
 - **Signed receipts**: canonical JSON payload, ML-DSA-65 signature, verification QR, shareable link and JSON export.
 - **Public verifier**: receipt ID lookup, optional camera QR scan, green verified state, red tampered state and a tamper-test toggle.
 - **Withdrawals**: Nigerian bank selection, 10-digit NUBAN resolution, atomic balance debit and payout history.
-- **WhatsApp**: account linking, invoice creation from chat, business rename and balance lookup, plus a local simulator that calls the same service layer.
+- **WhatsApp**: account linking, invoice creation from chat, business rename, balance lookup and settled-receipt delivery to merchants, linked payers and guest payer phone numbers, plus a local simulator that calls the same service layer.
 
 ## Zura Hack Snapshot
 
@@ -76,7 +76,7 @@ New buyer signups also start with â‚¦100,000 in demo credit. Demo top-ups add â‚
 
 **Funded Kova Wallet.** A signed-in buyer pays from their Kova Naira balance. `settleInvoice()` runs one `BEGIN IMMEDIATE` transaction: conditional debit, merchant credit, invoice update and receipt insert. Repeated calls return the existing receipt instead of charging twice. Self-payment and insufficient balances are rejected.
 
-**Guest bank transfer / card.** A payer without a Kova account can open the same link. When Paystack credentials are absent, Kova shows a deterministic `Kova Sandbox Bank` account and a clearly labelled **Simulate bank confirmation** button. With Paystack configured, Kova creates an NGN hosted checkout through Paystack, verifies the `charge.success` webhook with HMAC-SHA512 and checks the amount before settling. The live integration uses Paystack hosted checkout; it does not claim to create dynamic NUBAN accounts itself.
+**Guest bank transfer / card.** A payer without a Kova account can open the same link. When Paystack credentials are absent, Kova shows a deterministic `Kova Sandbox Bank` account and a clearly labelled **Simulate bank confirmation** button. With Paystack configured, Kova creates an NGN hosted checkout through Paystack and settles only after verifying the transaction through either the signed `charge.success` webhook or the return callback at `POST /api/payments/verify`. Both paths check reference ownership, NGN currency and exact kobo amount. The live integration uses Paystack hosted checkout; it does not claim to create dynamic NUBAN accounts itself.
 
 ## ML-DSA-65 Receipts
 
@@ -153,12 +153,14 @@ Copy `.env.example` to `.env.local` only when you need to override defaults. Eve
 | `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `PAYSTACK_BASE_URL` | Live Paystack checkout, bank resolution and payouts |
 | `KOVA_SANDBOX` | Set `1` to keep sandbox bank confirmation available even when Paystack keys exist |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`, `WHATSAPP_BOT_NUMBER` | Twilio WhatsApp webhook and outbound replies |
+| `TWILIO_API_BASE_URL` | Optional Twilio API base override for a proxy or local mock server |
 | `KOVA_DISABLE_DEMO` | Set `1` to disable judge demo sign-in |
 | `KOVA_COOKIE_INSECURE` | Set `1` only for local HTTP testing behind a proxy |
 
 ## Current Status And Limits
 
 - **Sandbox by default.** No Paystack or Twilio credentials ship with this repository. The bank-transfer tab, bank account resolver and payout rail run in labelled sandbox mode until an operator supplies real keys.
+- **Live adapters are implemented and mock-tested.** `npm test` exercises Paystack bank listing, NUBAN resolution, transaction initialization/verification, payout reconciliation and signed webhooks, plus Twilio signature validation and outbound delivery against a local HTTP mock. Real payment and messaging still require an operator's Paystack and Twilio credentials.
 - **Live checkout is Paystack hosted checkout.** The repository does not claim direct NUBAN issuance, card acquiring or USSD aggregation outside Paystack.
 - **WhatsApp delivery depends on Twilio.** Without credentials, outbound messages are simulated in server logs and the `/dashboard/whatsapp` simulator exercises the same command service locally.
 - **SQLite is a demo store.** Vercel's filesystem is ephemeral and writes SQLite to `/tmp`; use a single persistent Node host for a lasting demo database, or migrate to Postgres before multi-instance production.

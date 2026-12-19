@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS invoices (
   gateway_ref TEXT,
   payer_id TEXT REFERENCES users(id),
   payer_name TEXT,
+  payer_phone TEXT,
   created_at TEXT NOT NULL,
   settled_at TEXT
 );
@@ -94,6 +95,17 @@ function loadSqliteConstructor(): SqliteConstructor {
   return module.DatabaseSync;
 }
 
+function ensureColumn(db: DatabaseSyncType, table: string, column: string, definition: string): void {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as unknown as Array<{ name?: string }>;
+  if (columns.some((entry) => entry.name === column)) return;
+  try {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!/duplicate column/i.test(message)) throw error;
+  }
+}
+
 export function resolveDbPath(): string {
   const configured = process.env.KOVA_DB_PATH?.trim();
   if (configured) {
@@ -112,6 +124,7 @@ export function getDb(): DatabaseSyncType {
   const db = new DatabaseSync(dbPath, { timeout: 5000 });
   db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
   db.exec(SCHEMA);
+  ensureColumn(db, "invoices", "payer_phone", "TEXT");
   globalThis.__kovaDb = db;
   globalThis.__kovaTxDepth = 0;
   return db;

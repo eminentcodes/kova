@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -355,6 +356,234 @@ try {
     assert.equal(twilio.validateTwilioSignature(url, params, null), false);
     delete process.env.TWILIO_ACCOUNT_SID;
     delete process.env.TWILIO_AUTH_TOKEN;
+  });
+
+  await test("live Paystack and Twilio adapters complete checkout, payout sync, and WhatsApp delivery", async () => {
+    const state = {
+      transactions: new Map(),
+      transfers: new Map(),
+      messages: [],
+      nextTransferStatus: "pending",
+      failNextMessage: false,
+    };
+
+    const server = http.createServer(async (req, res) => {
+      const url = new URL(req.url, "http://127.0.0.1");
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const raw = Buffer.concat(chunks).toString("utf8");
+      const json = (status, payload) => {
+        res.writeHead(status, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(payload));
+      };
+
+      if (url.pathname === "/bank" && req.method === "GET") {
+        return json(200, {
+          status: true,
+          message: "ok",
+          data: [
+            { name: "Mock Test Bank", code: "999" },
+            { name: "GTBank", code: "058" },
+          ],
+        });
+      }
+      if (url.pathname === "/bank/resolve" && req.method === "GET") {
+        return json(200, {
+          status: true,
+          message: "ok",
+          data: {
+            account_name: "MOCK ACCOUNT HOLDER",
+            account_number: url.searchParams.get("account_number"),
+          },
+        });
+      }
+      if (url.pathname === "/transaction/initialize" && req.method === "POST") {
+        const body = JSON.parse(raw);
+        state.transactions.set(body.reference, {
+          status: "success",
+          amount: Number(body.amount),
+          reference: body.reference,
+          currency: "NGN",
+          metadata: body.metadata,
+          customer: { first_name: "Mock", last_name: "Payer", email: body.email },
+        });
+        return json(200, {
+          status: true,
+          message: "ok",
+          data: {
+            authorization_url: `https://checkout.paystack.com/${body.reference}`,
+            access_code: "mock_access",
+            reference: body.reference,
+          },
+        });
+      }
+      if (url.pathname.startsWith("/transaction/verify/") && req.method === "GET") {
+        const reference = decodeURIComponent(url.pathname.slice("/transaction/verify/".length));
+        const transaction = state.transactions.get(reference);
+        if (!transaction) return json(400, { status: false, message: "Transaction not found" });
+        return json(200, { status: true, message: "ok", data: transaction });
+      }
+      if (url.pathname === "/transferrecipient" && req.method === "POST") {
+        return json(200, { status: true, message: "ok", data: { recipient_code: "RCP_mock_1" } });
+      }
+      if (url.pathname === "/transfer" && req.method === "POST") {
+        const body = JSON.parse(raw);
+        const code = `TRF_${state.transfers.size + 1}`;
+        state.transfers.set(body.reference, {
+          status: state.nextTransferStatus,
+          reference: body.reference,
+          transfer_code: code,
+          amount: Number(body.amount),
+          reason: body.reason,
+        });
+        return json(200, {
+          status: true,
+          message: "ok",
+          data: { transfer_code: code, reference: body.reference, status: state.nextTransferStatus },
+        });
+      }
+      if (url.pathname.startsWith("/transfer/verify/") && req.method === "GET") {
+        const reference = decodeURIComponent(url.pathname.slice("/transfer/verify/".length));
+        const transfer = state.transfers.get(reference);
+        if (!transfer) return json(400, { status: false, message: "Transfer not found" });
+        return json(200, { status: true, message: "ok", data: transfer });
+      }
+      if (url.pathname === "/2010-04-01/Accounts/ACmock/Messages.json" && req.method === "POST") {
+        if (state.failNextMessage) {
+          state.failNextMessage = false;
+          res.writeHead(500, { "Content-Type": "text/plain" });
+          res.end("mock twilio failure");
+          return;
+        }
+        const form = new URLSearchParams(raw);
+        state.messages.push({
+          from: form.get("From"),
+          to: form.get("To"),
+          body: form.get("Body"),
+        });
+        return json(201, { sid: "SM_mock", status: "queued" });
+      }
+      return json(404, { status: false, message: `Unhandled mock route ${req.method} ${url.pathname}` });
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = server.address().port;
+    const mockBase = `http://127.0.0.1:${port}`;
+
+    const savedEnv = {
+      PAYSTACK_SECRET_KEY: process.env.PAYSTACK_SECRET_KEY,
+      PAYSTACK_BASE_URL: process.env.PAYSTACK_BASE_URL,
+      TWILIO_ACCOUNT_SID: process.env.TWILIO_ACCOUNT_SID,
+      TWILIO_AUTH_TOKEN: process.env.TWILIO_AUTH_TOKEN,
+      TWILIO_WHATSAPP_FROM: process.env.TWILIO_WHATSAPP_FROM,
+      TWILIO_API_BASE_URL: process.env.TWILIO_API_BASE_URL,
+    };
+    try {
+      process.env.PAYSTACK_SECRET_KEY = "sk_test_mock_key";
+      process.env.PAYSTACK_BASE_URL = mockBase;
+      process.env.TWILIO_ACCOUNT_SID = "ACmock";
+      process.env.TWILIO_AUTH_TOKEN = "mock_token";
+      process.env.TWILIO_WHATSAPP_FROM = "whatsapp:+14155238886";
+      process.env.TWILIO_API_BASE_URL = mockBase;
+      banks.clearBankCache();
+
+      assert.equal(paystack.paystackMode(), "test");
+      const liveBanks = await banks.listSupportedBanks();
+      assert.ok(liveBanks.some((bank) => bank.code === "999" && bank.name === "Mock Test Bank"));
+      const resolved = await banks.resolveBankAccount("999", "0123456789");
+      assert.equal(resolved.sandbox, false);
+      assert.equal(resolved.accountName, "MOCK ACCOUNT HOLDER");
+
+      const invoice = invoices.createInvoice({
+        merchantId: merchant.id,
+        itemDescription: "Live rail test",
+        amountKobo: 1_500_000,
+      });
+      const reference = `KOVA-${invoice.id}-MOCK01`;
+      const initialized = await paystack.initializeTransaction({
+        email: "buyer@example.com",
+        amountKobo: 1_500_000,
+        reference,
+        callbackUrl: `http://localhost:3000/pay/${invoice.id}`,
+        metadata: { invoiceId: invoice.id, payerName: "Remote Parent", payerPhone: "+2348030000002" },
+      });
+      assert.match(initialized.authorizationUrl, /checkout\.paystack\.com/);
+      invoices.setInvoiceGatewayRef(invoice.id, initialized.reference);
+      const verifiedTx = await paystack.verifyTransaction(initialized.reference);
+      assert.equal(verifiedTx.status, "success");
+      assert.equal(verifiedTx.amount, 1_500_000);
+      const settledLive = settlement.confirmBankTransfer(invoice.id, {
+        gatewayRef: verifiedTx.reference,
+        payerName: "Remote Parent",
+        payerPhone: "+2348030000002",
+      });
+      assert.equal(settledLive.invoice.status, "SETTLED");
+      assert.equal(settledLive.invoice.paymentRail, "BANK_TRANSFER");
+      assert.equal(invoices.getInvoicePayerPhone(invoice.id), "+2348030000002");
+
+      const notified = await whatsapp.notifySettledReceipt({
+        invoiceId: invoice.id,
+        receiptId: settledLive.receiptId,
+      });
+      assert.ok(notified.deliveries.some((delivery) => !delivery.simulated && delivery.ok));
+      assert.ok(
+        state.messages.some(
+          (message) => message.to === "whatsapp:+2348030000002" && message.body.includes("ML-DSA-65"),
+        ),
+      );
+      const sent = await twilio.sendWhatsAppMessage("+2348030000001", "Twilio live test");
+      assert.deepEqual(sent, { ok: true, simulated: false });
+      assert.equal(state.messages.at(-1).from, "whatsapp:+14155238886");
+      state.failNextMessage = true;
+      const failedSend = await twilio.sendWhatsAppMessage("+2348030000001", "Will fail");
+      assert.equal(failedSend.ok, false);
+      assert.equal(failedSend.simulated, false);
+
+      const beforePayout = users.findUserById(merchant.id).wallet_balance_kobo;
+      state.nextTransferStatus = "pending";
+      const pendingPayout = await payouts.requestWithdrawal(merchant.id, {
+        amountKobo: 200_000,
+        bankCode: "999",
+        accountNumber: "0123456789",
+      });
+      assert.equal(pendingPayout.sandbox, false);
+      assert.equal(pendingPayout.payout.status, "PROCESSING");
+      assert.equal(users.findUserById(merchant.id).wallet_balance_kobo, beforePayout - 200_000);
+      assert.match(pendingPayout.payout.transferRef || "", /^KOVA-WDR-/);
+      state.transfers.get(pendingPayout.payout.transferRef).status = "success";
+      await payouts.syncPendingPayouts(merchant.id);
+      assert.equal(
+        payouts.listPayouts(merchant.id).find((payout) => payout.id === pendingPayout.payout.id)?.status,
+        "SUCCESS",
+      );
+
+      const beforeFailed = users.findUserById(merchant.id).wallet_balance_kobo;
+      state.nextTransferStatus = "failed";
+      const failedPayout = await payouts.requestWithdrawal(merchant.id, {
+        amountKobo: 150_000,
+        bankCode: "999",
+        accountNumber: "0123456789",
+      });
+      assert.equal(failedPayout.payout.status, "FAILED");
+      assert.equal(users.findUserById(merchant.id).wallet_balance_kobo, beforeFailed);
+
+      const savedAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+      delete process.env.NEXT_PUBLIC_APP_URL;
+      try {
+        const req = new Request("http://127.0.0.1:3000/api/webhooks/whatsapp?foo=1", {
+          headers: { "x-forwarded-proto": "https", "x-forwarded-host": "kova.example" },
+        });
+        assert.equal(twilio.twilioWebhookUrl(req), "https://kova.example/api/webhooks/whatsapp?foo=1");
+      } finally {
+        process.env.NEXT_PUBLIC_APP_URL = savedAppUrl;
+      }
+    } finally {
+      for (const [key, value] of Object.entries(savedEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      banks.clearBankCache();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 
   await test("repository source contains no blockchain or chain-era identifiers", () => {

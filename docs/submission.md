@@ -120,8 +120,8 @@ The design also handles proxy payers by separating the person who collects an it
 - Node.js 22 with built-in `node:sqlite` in WAL mode.
 - `@noble/post-quantum` 0.7.1 for ML-DSA-65 signing and verification.
 - `qrcode` for payment and verification QR data URLs.
-- Paystack adapter for hosted NGN checkout, bank resolution and transfers.
-- Twilio adapter for WhatsApp webhooks and outbound messages.
+- Paystack adapter for hosted NGN checkout, callback verification, live bank listing/resolution, transfers and pending-payout reconciliation.
+- Twilio adapter for signed WhatsApp webhooks and outbound replies/receipts.
 
 The architecture is documented in [architecture.md](architecture.md), the API in [api.md](api.md), and the operation steps in [operations.md](operations.md).
 
@@ -136,7 +136,7 @@ The repository does not ship Paystack or Twilio credentials. The default judge p
 - Withdrawals create real local payout records and simulate success.
 - WhatsApp commands run through the real service handler in the in-app simulator.
 
-When an operator provides Paystack and Twilio credentials, the adapters switch to live HTTP calls and webhook verification. The UI and API report which mode is active.
+When an operator provides Paystack and Twilio credentials, the adapters switch to live HTTP calls and webhook verification. Paystack settlement is accepted through either the signed webhook or the server-side return callback, with reference, NGN currency and exact amount checks. Withdrawals reconcile pending transfers against Paystack and restore failed payouts. The UI and API report which mode is active.
 
 ## Receipt Cryptography, Not A Chain
 
@@ -154,7 +154,7 @@ npm test
 npm run build
 ```
 
-The ten automated checks cover kobo arithmetic, signup and PIN hashing, invoice creation, atomic wallet settlement, ML-DSA-65 tamper detection, sandbox bank settlement, withdrawals, WhatsApp linking and commands, webhook signatures and a source guard against legacy chain layers.
+The eleven automated checks cover kobo arithmetic, signup and PIN hashing, invoice creation, atomic wallet settlement, ML-DSA-65 tamper detection, sandbox bank settlement, withdrawals, WhatsApp linking and commands, webhook signatures, live Paystack/Twilio adapter contracts against a local HTTP mock and a source guard against legacy chain layers.
 
 See [PROOFS.md](../PROOFS.md) for the full proof matrix and reproduction steps.
 

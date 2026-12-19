@@ -26,13 +26,15 @@ No auth. Returns whether the database and optional adapters are ready.
   "version": "2.0.0",
   "database": "sqlite",
   "pqc": { "algorithm": "ML-DSA-65", "keyId": "kova-2026-12", "spec": "NIST FIPS 204" },
-  "paystack": { "configured": false },
+  "paystack": { "configured": false, "mode": null },
   "whatsapp": { "configured": false },
   "time": "2026-12-18T10:00:00.000Z"
 }
 ```
 
 Returns `503` with `ok: false` if receipt key initialization or database access fails.
+
+`paystack.mode` is `"test"`, `"live"` or `null` depending on the configured secret key prefix.
 
 ### `GET /api/pqc`
 
@@ -214,7 +216,12 @@ Starts the guest bank/card rail for a pending invoice. Public, because a proxy p
 Request:
 
 ```json
-{ "invoiceId": "INV-8492", "email": "buyer@example.com", "payerName": "Parent paying from work" }
+{
+  "invoiceId": "INV-8492",
+  "email": "buyer@example.com",
+  "payerName": "Parent paying from work",
+  "phoneNumber": "08030000003"
+}
 ```
 
 When Paystack is not configured:
@@ -239,15 +246,46 @@ When Paystack is configured, Kova calls Paystack transaction initialization with
 { "sandbox": false, "authorizationUrl": "https://checkout.paystack.com/...", "reference": "KOVA-INV-8492-..." }
 ```
 
-`email` is optional and falls back to `payer+inv-8492@kova.demo`; `payerName` is included in transaction metadata and later in the receipt.
+`email` is optional and falls back to `payer+inv-8492@kova.demo`. Optional `phoneNumber` (also accepted as `payerPhone`) is normalized to E.164, stored on the invoice, included in Paystack metadata and used for the guest payer's WhatsApp receipt. `payerName` is included in transaction metadata and later in the receipt.
 
 Possible codes: `invoice_not_found`, `invoice_settled`, `paystack_initialize_failed`.
+
+### `POST /api/payments/verify`
+
+Public callback verification used when Paystack redirects the buyer back to `/pay/:invoiceId?reference=...`. It can also be called directly by a client that needs to confirm a transaction.
+
+Request:
+
+```json
+{ "invoiceId": "INV-8492", "reference": "KOVA-INV-8492-AB12" }
+```
+
+`reference` is optional when the invoice already has a stored Paystack gateway reference. If the invoice is already settled, Kova returns the existing receipt with `alreadySettled: true` without calling Paystack or sending duplicate notifications.
+
+With Paystack configured, Kova calls `GET /transaction/verify/:reference`, checks that the reference belongs to the invoice, requires an NGN currency and exact kobo amount, then settles through `confirmBankTransfer()` and returns:
+
+```json
+{
+  "status": "SETTLED",
+  "alreadySettled": false,
+  "sandbox": false,
+  "receiptId": "RCP-9921",
+  "receiptPath": "/receipt/RCP-9921",
+  "verifyPath": "/verify/RCP-9921"
+}
+```
+
+If Paystack reports a non-success state, the route returns HTTP 200 with `{ "status": "<STATE>", "settled": false, "sandbox": false, "message": "..." }` and leaves the invoice pending.
+
+Possible codes: `invoice_not_found`, `paystack_not_configured` (409), `missing_reference` (400), `paystack_verify_failed` (502), `reference_mismatch` (409), `currency_mismatch` (409), `amount_mismatch` (409).
 
 ### `POST /api/payments/sandbox-confirm`
 
 Completes the labelled sandbox bank rail for an invoice. Disabled with `sandbox_disabled` when Paystack is configured and `KOVA_SANDBOX` is not `1`.
 
-Request: `{ "invoiceId": "INV-8492", "payerName": "Bank transfer guest" }`
+Request: `{ "invoiceId": "INV-8492", "payerName": "Bank transfer guest", "phoneNumber": "08030000003" }`
+
+`phoneNumber` is optional and stored on the invoice for receipt notification delivery.
 
 Response:
 
@@ -338,7 +376,7 @@ When `tamperedAmountNaira` differs from the signed amount, the server returns `v
 
 ### `GET /api/banks`
 
-Public list of supported Nigerian banks with Paystack-style codes, including Access, Ecobank, FCMB, Fidelity, First Bank, GTBank, Kuda, Moniepoint, OPay, PalmPay, Providus, Stanbic IBTC, Sterling, UBA, Union, Unity, Wema and Zenith. Response: `{ "banks": [{ "code": "058", "name": "GTBank" }] }`.
+Public list of supported Nigerian NUBAN banks with Paystack-style codes. With Paystack configured, Kova fetches `/bank?currency=NGN&type=nuban`, caches it for six hours and falls back to the built-in list (Access, Ecobank, FCMB, Fidelity, First Bank, GTBank, Kuda, Moniepoint, OPay, PalmPay, Providus, Stanbic IBTC, Sterling, UBA, Union, Unity, Wema and Zenith) if Paystack is unavailable. Response: `{ "banks": [{ "code": "058", "name": "GTBank" }] }`.
 
 ### `POST /api/banks/resolve`
 
@@ -364,7 +402,7 @@ Possible codes: `invalid_bank`, `invalid_account_number`, `resolution_failed`.
 
 ### `GET /api/payouts`
 
-Requires a merchant session. Returns `{ "payouts": PayoutView[], "sandbox": boolean }` ordered by newest first.
+Requires a merchant session. Reconciles up to five pending Paystack transfers against `/transfer/verify/:reference` before returning `{ "payouts": PayoutView[], "sandbox": boolean }` ordered by newest first. Verified successes become `SUCCESS`; verified failures become `FAILED` and restore the merchant balance.
 
 ### `POST /api/payouts`
 
@@ -378,7 +416,7 @@ Request:
 
 Minimum withdrawal is ₦100.00. Response `201`: `{ "payout": PayoutView, "sandbox": boolean }`.
 
-Without Paystack credentials, the payout is marked `SUCCESS` with a `SBX-WDR-...` reference. With Paystack configured, Kova creates a transfer recipient and initiates a transfer. A transfer API failure marks the payout `FAILED` and restores the balance. Paystack webhooks update the payout to `SUCCESS` or `FAILED`.
+Without Paystack credentials, the payout is marked `SUCCESS` with a `SBX-WDR-...` reference. With Paystack configured, Kova creates a transfer recipient and initiates a transfer with a unique `KOVA-WDR-<payoutId>-<token>` reference. An immediate success or completed state marks the payout `SUCCESS`; an immediate failure, abandonment or reversal marks it `FAILED` and restores the balance. Pending transfers stay `PROCESSING` until a Paystack webhook or verified status check reconciles them.
 
 Possible codes: `unauthorized`, `merchant_only`, `invalid_amount`, `insufficient_funds`, `payout_failed`.
 
@@ -433,7 +471,7 @@ Recognized commands: `LINK-XXXX`, `Invoice <amount> <item>` (also `Bill`), `Busi
 
 ### `POST /api/webhooks/whatsapp`
 
-Twilio form-urlencoded webhook. Reads `From`, `Body` and optional `ProfileName`, validates `X-Twilio-Signature` when Twilio is configured, and returns TwiML XML with the reply.
+Twilio form-urlencoded webhook. Reads `From`, `Body` and optional `ProfileName`, validates `X-Twilio-Signature` when Twilio is configured, and returns TwiML XML with the reply. The signed URL is built from `NEXT_PUBLIC_APP_URL` when set, otherwise from forwarded protocol/host headers and the request path/query.
 
 When Twilio credentials are absent, signature validation is skipped so the local sandbox webhook can be tested. Invalid signatures return HTTP 403 XML; malformed requests return HTTP 400 XML.
 
@@ -447,11 +485,11 @@ Handled events:
 
 | Event | Action |
 | --- | --- |
-| `charge.success` | Finds invoice by metadata or reference, checks status is `success`, verifies amount equals invoice amount, calls `confirmBankTransfer()`, issues receipt and sends WhatsApp notification |
+| `charge.success` | Finds invoice by metadata or reference, checks status is `success`, rejects non-NGN currency, verifies amount equals invoice amount, passes optional payer phone from metadata to `confirmBankTransfer()`, issues receipt and sends one WhatsApp notification |
 | `transfer.success` | Marks payout `SUCCESS` |
 | `transfer.failed` / `transfer.reversed` | Marks payout `FAILED` and restores merchant balance |
 
-Invalid signatures return `401`; invalid JSON returns `400`. Unknown events and amount mismatches return `{ "ok": true, "ignored": true }` with a server log.
+Invalid signatures return `401`; invalid JSON returns `400`. Unknown events, unsupported currencies and amount mismatches return `{ "ok": true, "ignored": true }` with a server log. Repeated events for an already-settled invoice return the existing receipt and do not resend receipt notifications.
 
 ## Storage And Runtime Notes
 

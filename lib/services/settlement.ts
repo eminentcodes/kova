@@ -3,6 +3,7 @@ import { canonicalJson, collapseSpaces, nowIso } from "../format";
 import { AppError } from "../errors";
 import { newReceiptId } from "../ids";
 import { signCanonicalPayload } from "../pqc";
+import { tryNormalizePhone } from "../phone";
 import { withTransaction } from "../db";
 import type { InvoiceRow, PaymentRail, ReceiptPayload, UserRow } from "../types";
 import { getInvoiceView, normalizeInvoiceId } from "./invoices";
@@ -11,6 +12,7 @@ export interface SettleInvoiceOptions {
   rail: PaymentRail;
   payerId?: string | null;
   payerName?: string | null;
+  payerPhone?: string | null;
   gatewayRef?: string | null;
 }
 
@@ -103,6 +105,9 @@ export function settleInvoice(invoiceIdInput: string, options: SettleInvoiceOpti
       }
     }
 
+    const rawPayerPhone = options.payerPhone ?? invoice.payer_phone;
+    const payerPhone = rawPayerPhone ? tryNormalizePhone(rawPayerPhone) : null;
+
     const credit = db
       .prepare("UPDATE users SET wallet_balance_kobo = wallet_balance_kobo + ? WHERE id = ?")
       .run(invoice.amount_kobo, merchant.id);
@@ -126,10 +131,10 @@ export function settleInvoice(invoiceIdInput: string, options: SettleInvoiceOpti
     const updated = db
       .prepare(
         `UPDATE invoices
-         SET status = 'SETTLED', payment_rail = ?, gateway_ref = ?, payer_id = ?, payer_name = ?, settled_at = ?
+         SET status = 'SETTLED', payment_rail = ?, gateway_ref = ?, payer_id = ?, payer_name = ?, payer_phone = ?, settled_at = ?
          WHERE id = ? AND status = 'PENDING'`,
       )
-      .run(options.rail, options.gatewayRef?.trim() || null, payerId, payerName, timestamp, invoice.id);
+      .run(options.rail, options.gatewayRef?.trim() || null, payerId, payerName, payerPhone, timestamp, invoice.id);
     if (Number(updated.changes) !== 1) {
       throw new AppError("Invoice changed while settling. Try again.", 409, "settlement_race");
     }
@@ -149,7 +154,12 @@ export function payWithWallet(invoiceId: string, payerId: string): SettlementRes
 
 export function confirmBankTransfer(
   invoiceId: string,
-  input: { gatewayRef: string; payerName?: string | null; payerId?: string | null },
+  input: {
+    gatewayRef: string;
+    payerName?: string | null;
+    payerId?: string | null;
+    payerPhone?: string | null;
+  },
 ): SettlementResult {
   const reference = String(input.gatewayRef ?? "").trim();
   if (!reference) throw new AppError("Missing payment reference", 400, "missing_reference");
@@ -158,5 +168,6 @@ export function confirmBankTransfer(
     gatewayRef: reference,
     payerName: input.payerName,
     payerId: input.payerId,
+    payerPhone: input.payerPhone,
   });
 }

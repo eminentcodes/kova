@@ -56,6 +56,10 @@ export async function POST(req: Request) {
       if (event.data.status && event.data.status !== "success") {
         return NextResponse.json({ ok: true, ignored: true });
       }
+      if (event.data.currency && event.data.currency.toUpperCase() !== "NGN") {
+        console.warn("[kova:paystack] unsupported currency", event.data.currency, reference);
+        return NextResponse.json({ ok: true, ignored: true });
+      }
       const metadata = parseMetadata(event.data.metadata);
       let invoiceId = typeof metadata.invoiceId === "string" ? metadata.invoiceId : "";
       let invoice = null as ReturnType<typeof getInvoiceView> | null;
@@ -88,8 +92,11 @@ export async function POST(req: Request) {
         customerName ||
         event.data.customer?.email ||
         "Bank transfer guest";
-      const result = confirmBankTransfer(invoice.id, { gatewayRef: reference, payerName });
-      await notifySettledReceipt({ invoiceId: result.invoice.id, receiptId: result.receiptId });
+      const payerPhone = typeof metadata.payerPhone === "string" ? metadata.payerPhone : undefined;
+      const result = confirmBankTransfer(invoice.id, { gatewayRef: reference, payerName, payerPhone });
+      if (!result.alreadySettled) {
+        await notifySettledReceipt({ invoiceId: result.invoice.id, receiptId: result.receiptId });
+      }
       return NextResponse.json({ ok: true, receiptId: result.receiptId });
     }
 

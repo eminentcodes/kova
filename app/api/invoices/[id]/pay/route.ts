@@ -13,7 +13,9 @@ export async function POST(_req: Request, context: { params: Promise<{ id: strin
     const user = await requireApiUser();
     const { id } = await context.params;
     const result = payWithWallet(id, user.id);
-    await notifySettledReceipt({ invoiceId: result.invoice.id, receiptId: result.receiptId });
+    if (!result.alreadySettled) {
+      await notifySettledReceipt({ invoiceId: result.invoice.id, receiptId: result.receiptId });
+    }
     return NextResponse.json({
       status: "SETTLED",
       receiptId: result.receiptId,

@@ -4,7 +4,7 @@ import { AppError, errorResponse } from "@/lib/errors";
 import { readAmount, readJsonObject, readString } from "@/lib/http";
 import { MoneyError, parseNairaToKobo } from "@/lib/money";
 import { paystackConfigured } from "@/lib/paystack";
-import { listPayouts, requestWithdrawal } from "@/lib/services/payouts";
+import { listPayouts, requestWithdrawal, syncPendingPayouts } from "@/lib/services/payouts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,6 +15,7 @@ export async function GET() {
     if (user.role !== "MERCHANT") {
       throw new AppError("Only merchant accounts have withdrawals", 403, "merchant_only");
     }
+    await syncPendingPayouts(user.id);
     return NextResponse.json({ payouts: listPayouts(user.id), sandbox: !paystackConfigured() });
   } catch (error) {
     return errorResponse(error);

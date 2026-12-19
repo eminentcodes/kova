@@ -48,6 +48,7 @@ export interface InvoiceRow {
   gateway_ref: string | null;
   payer_id: string | null;
   payer_name: string | null;
+  payer_phone: string | null;
   created_at: string;
   settled_at: string | null;
 }
@@ -161,5 +162,5 @@ export interface Bank {
 }
 
 export interface ReceiptNotificationResult {
-  deliveries: Array<{ to: string; simulated: boolean; ok: boolean }>;
+  deliveries: Array<{ to: string; simulated: boolean; ok: boolean; error?: string }>;
 }

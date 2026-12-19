@@ -179,7 +179,7 @@ settleInvoice(invoiceId, { rail: "KOVA_WALLET", payerId })
   COMMIT
         |
         v
-notifySettledReceipt() -> linked merchant and payer WhatsApp targets
+notifySettledReceipt() -> linked merchant, linked payer and guest payer phone
 ```
 
 Any failure inside the transaction rolls back the debit, credit, status change and receipt insert together.
@@ -212,20 +212,23 @@ When Paystack is configured:
 Buyer clicks "Continue to bank transfer / card"
         |
         v
-POST /api/payments/initialize -> Paystack /transaction/initialize
+POST /api/payments/initialize -> Paystack /transaction/initialize (amount, reference, payer phone metadata)
         |
         v
 Paystack hosted checkout (card, bank transfer or USSD)
         |
-        v
-Paystack charge.success webhook
-        |
-        v
-verify HMAC-SHA512 -> match invoice -> verify amount -> confirmBankTransfer()
+        +-- signed charge.success webhook ------------------------+
+        |                                                         |
+        +-- return to /pay/[id]?reference=... -> POST /api/payments/verify
+                                                                  |
+                                                                  v
+verify reference ownership -> check NGN currency + exact kobo amount -> confirmBankTransfer()
         |
         v
 signed receipt + WhatsApp notifications
 ```
+
+The webhook validates `x-paystack-signature` before reading the event. The callback route verifies the transaction through Paystack `/transaction/verify/:reference`. Both paths refuse wrong references, non-NGN currency and amount mismatches, settle idempotently through one service and notify once. An optional guest payer phone is stored on the invoice and passed through Paystack metadata so that payer can receive the receipt on WhatsApp.
 
 The live integration uses Paystack hosted checkout. It does not generate dynamic NUBAN accounts directly. `KOVA_SANDBOX=1` can keep the sandbox confirmation route available even when Paystack keys exist.
 
@@ -262,6 +265,7 @@ The tamper test never writes to the database.
 Merchant on /dashboard/withdraw
         |
         v
+GET /api/banks -> live Paystack NUBAN list (six-hour cache) or built-in fallback
 POST /api/banks/resolve -> Paystack /bank/resolve or deterministic sandbox name
         |
         v
@@ -273,11 +277,15 @@ POST /api/payouts -> validate merchant, minimum ₦100, available balance
         |
         +-- Paystack absent -> UPDATE payout status = SUCCESS, ref = SBX-WDR-...
         |
-        +-- Paystack present -> create recipient -> initiate transfer
+        +-- Paystack present -> create recipient -> initiate transfer (KOVA-WDR-<id>-<token>)
                                   |
-                                  +-- webhook success -> markPayoutSuccess()
-                                  +-- webhook failed/reversed -> markPayoutFailed() + refund balance
-                                  +-- immediate API failure -> markPayoutFailed() + refund balance
+                                  +-- immediate success/completed -> markPayoutSuccess()
+                                  +-- immediate failed/abandoned/reversed -> markPayoutFailed() + refund
+                                  +-- pending -> remains PROCESSING
+                                        |
+                                        +-- webhook success -> markPayoutSuccess()
+                                        +-- webhook failed/reversed -> markPayoutFailed() + refund
+                                        +-- GET /api/payouts -> verifyTransfer() -> reconcile
 ```
 
 ### WhatsApp Linking And Commands
@@ -302,7 +310,7 @@ handleWhatsAppMessage()
         +-- Hi / help -> role-specific command help
 ```
 
-Inbound Twilio requests are validated with `X-Twilio-Signature` when Twilio credentials are configured. Without credentials, validation is bypassed for the local sandbox path and outbound messages are logged as simulated.
+Inbound Twilio requests are validated with `X-Twilio-Signature` when Twilio credentials are configured. The signed URL comes from `NEXT_PUBLIC_APP_URL` or forwarded protocol/host headers plus the request path. Without credentials, validation is bypassed for the local sandbox path and outbound messages are logged as simulated.
 
 ## Authentication And Sessions
 
@@ -337,11 +345,13 @@ Key rotation caveat: the current verifier uses the active key only. If a new key
 `lib/paystack.ts` provides:
 
 - `initializeTransaction()` for NGN hosted checkout.
+- `verifyTransaction()` for server-side callback verification.
+- `listBanks()` for the live NGN NUBAN bank list.
 - `resolveAccountNumber()` for bank account resolution.
-- `createTransferRecipient()` and `initiateTransfer()` for payouts.
+- `createTransferRecipient()`, `initiateTransfer()` and `verifyTransfer()` for payouts and reconciliation.
 - `verifyWebhookSignature()` using HMAC-SHA512 over the raw request body with constant-time comparison.
 
-Paystack is active when `PAYSTACK_SECRET_KEY` matches `sk_test_...` or `sk_live_...`. The webhook handler checks `charge.success`, `transfer.success`, `transfer.failed` and `transfer.reversed`. It verifies the amount before settling an invoice.
+Paystack is active when `PAYSTACK_SECRET_KEY` matches `sk_test_...` or `sk_live_...`; `/api/health` reports the resulting `mode`. The webhook handler checks `charge.success`, `transfer.success`, `transfer.failed` and `transfer.reversed`. It verifies signature, currency and amount before settling an invoice. The return-callback route checks reference ownership, NGN currency and exact amount through `verifyTransaction()`.
 
 ### Twilio
 
@@ -349,9 +359,10 @@ Paystack is active when `PAYSTACK_SECRET_KEY` matches `sk_test_...` or `sk_live_
 
 - `sendWhatsAppMessage()` for outbound replies and receipt notifications.
 - `validateTwilioSignature()` using the sorted parameter concatenation and HMAC-SHA1 scheme.
+- `twilioWebhookUrl()` for signed URL construction with `NEXT_PUBLIC_APP_URL` or forwarded-header fallback.
 - XML response escaping for Twilio webhook replies.
 
-Twilio is active when both `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN` are present. Outbound notifications go only to linked merchant and linked payer numbers. Guest payers without a Kova account and WhatsApp number do not automatically receive a WhatsApp receipt.
+Twilio is active when both `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN` are present. `TWILIO_API_BASE_URL` can override the API base for a proxy or local mock. Outbound notifications go to the linked merchant, a linked Kova payer and any guest payer phone supplied at checkout. Provider failures are logged and returned in the notification result without rolling back settlement.
 
 ## Deployment Shape
 
@@ -378,9 +389,13 @@ Local development uses `.data/kova.sqlite`. On Vercel, the database path default
 | Buyer tries to pay own invoice | `self_payment`; no balance change |
 | Duplicate wallet pay | Returns existing receipt with `alreadySettled: true` |
 | Duplicate Paystack webhook | `settleInvoice()` sees `SETTLED` and returns existing receipt |
-| Paystack amount mismatch | Webhook ignores the event and logs the mismatch |
+| Duplicate Paystack callback or webhook | Returns the existing receipt without resending WhatsApp notifications |
+| Paystack amount or currency mismatch | Webhook ignores the event and logs it; callback returns `409` (`amount_mismatch` or `currency_mismatch`) |
+| Paystack reference belongs to another invoice | Callback returns `409 reference_mismatch` |
 | Paystack init failure | HTTP 502 with the gateway message; invoice remains pending |
-| Payout transfer failure | Payout marked `FAILED`, merchant balance restored |
+| Paystack verify failure | HTTP 502 `paystack_verify_failed`; invoice remains pending |
+| Payout transfer failure | Payout marked `FAILED`, merchant balance restored immediately or after webhook/status reconciliation |
+| Twilio delivery failure | Settlement remains committed; notification result records the provider error |
 | Invalid Twilio signature | HTTP 403 XML response |
 | Invalid Paystack signature | HTTP 401 JSON response |
 | Missing receipt key env in local demo | Keypair generated once and stored in `meta` |

@@ -101,7 +101,7 @@ In the default sandbox build:
 4. Click **Simulate bank confirmation**.
 5. Kova settles the invoice through the same settlement service and opens the receipt.
 
-If Paystack keys are configured, step 3 opens Paystack hosted checkout instead. Complete the Paystack test payment and return to the payment link; the verified webhook settles the invoice.
+If Paystack keys are configured, step 3 opens Paystack hosted checkout instead. Complete the Paystack test payment and return to the payment link; either the signed webhook or the return callback verifies reference, currency and amount before settling. You can also add an optional WhatsApp number so the guest payer receives the signed receipt.
 
 Talking point: "The guest rail handles a parent or assistant who has no Kova account. In sandbox mode the screen says so; with Paystack the same tab uses hosted checkout."
 
@@ -175,7 +175,7 @@ Other commands:
 
 Talking point: "WhatsApp calls the same `createInvoice()` service as the dashboard. A linked merchant can create a payment request from chat without opening the dashboard."
 
-With Twilio configured, the real webhook at `/api/webhooks/whatsapp` receives these commands and settlement notifications. Without Twilio, the simulator runs the same handler locally and outbound messages are logged as simulated.
+With Twilio configured, the real webhook at `/api/webhooks/whatsapp` receives these commands and settlement notifications. In the Twilio Sandbox, join from the phone first with `join <sandbox-code>`. Without Twilio, the simulator runs the same handler locally and outbound messages are logged as simulated.
 
 ## Step 8: Withdraw The Settled Balance
 
@@ -189,7 +189,7 @@ Click **Withdraw**, or open `/dashboard/withdraw`.
 4. Enter `5000` or click the ₦5,000 preset.
 5. Click **Withdraw to bank**.
 
-In sandbox mode, Kova debits the balance, records a `SUCCESS` payout with a `SBX-WDR-...` reference and updates payout history. With Paystack configured, Kova creates a recipient and starts a real transfer; the payout stays `PROCESSING` until the webhook reports success or failure.
+In sandbox mode, Kova debits the balance, records a `SUCCESS` payout with a `SBX-WDR-...` reference and updates payout history. With Paystack configured, Kova creates a recipient and starts a real transfer with a unique `KOVA-WDR-...` reference. The payout stays `PROCESSING` until the webhook or the payout screen's verified status check reconciles it.
 
 Talking point: "The merchant can move the settled Naira balance out. The debit and payout record are written in one transaction, and a failed transfer restores the balance."
 

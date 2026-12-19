@@ -151,6 +151,9 @@ export default function WhatsAppDesk({ initialUser }: { initialUser: PublicUser 
                   <p className="wk-help">
                     Tap Open WhatsApp or message +{status.botNumber} with {status.whatsappLinkCode}. The
                     code links automatically and disappears from this page.
+                    {status.configured
+                      ? " If you are using the Twilio WhatsApp Sandbox, join the sandbox from your phone first."
+                      : ""}
                   </p>
                 </>
               ) : (

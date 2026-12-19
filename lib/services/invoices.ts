@@ -137,6 +137,20 @@ export function setInvoiceGatewayRef(invoiceId: string, reference: string): void
   });
 }
 
+export function setInvoicePayerPhone(invoiceId: string, phone: string | null): void {
+  withTransaction((db) => {
+    db.prepare("UPDATE invoices SET payer_phone = ? WHERE id = ? AND status = 'PENDING'").run(phone, invoiceId);
+  });
+}
+
+export function getInvoicePayerPhone(invoiceIdInput: string): string | null {
+  const row = queryOne<{ payer_phone: string | null }>(
+    "SELECT payer_phone FROM invoices WHERE id = ?",
+    normalizeInvoiceId(invoiceIdInput),
+  );
+  return row?.payer_phone ?? null;
+}
+
 export function paymentRailLabel(rail: PaymentRail | null | undefined): string {
   if (rail === "KOVA_WALLET") return "Kova Wallet";
   if (rail === "BANK_TRANSFER") return "Bank transfer";

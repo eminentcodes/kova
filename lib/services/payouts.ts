@@ -1,10 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 import { nowIso } from "../format";
 import { AppError } from "../errors";
-import { newPayoutId } from "../ids";
+import { newPayoutId, randomToken } from "../ids";
 import { formatKobo, MIN_WITHDRAWAL_KOBO } from "../money";
 import { queryAll, queryOne, withTransaction } from "../db";
-import { paystackConfigured, createTransferRecipient, initiateTransfer } from "../paystack";
+import { paystackConfigured, createTransferRecipient, initiateTransfer, verifyTransfer } from "../paystack";
 import { resolveBankAccount } from "../banks";
 import type { PayoutRow, PayoutView, UserRow } from "../types";
 
@@ -131,6 +131,7 @@ export async function requestWithdrawal(merchantId: string, input: WithdrawalInp
   }
 
   try {
+    const transferReference = `KOVA-${payoutId}-${randomToken(3).toUpperCase()}`;
     const recipient = await createTransferRecipient({
       name: resolved.accountName,
       accountNumber: resolved.accountNumber,
@@ -140,21 +141,24 @@ export async function requestWithdrawal(merchantId: string, input: WithdrawalInp
       amountKobo: input.amountKobo,
       recipientCode: recipient.recipientCode,
       reason: `Kova payout ${payoutId}`,
-      reference: payoutId,
+      reference: transferReference,
     });
+    const reference = transfer.reference || transferReference;
     withTransaction((db) => {
       db.prepare("UPDATE payouts SET transfer_ref = ?, transfer_code = ?, updated_at = ? WHERE id = ?").run(
-        transfer.reference || payoutId,
+        reference,
         transfer.transferCode || null,
         nowIso(),
         payoutId,
       );
     });
     const status = transfer.status.toLowerCase();
-    if (status === "success") {
-      markPayoutSuccess(payoutId, transfer.transferCode);
+    if (status === "success" || status === "completed") {
+      markPayoutSuccess(reference, transfer.transferCode);
     } else if (["failed", "abandoned", "reversed"].includes(status)) {
-      markPayoutFailed(payoutId, `Paystack transfer ${status}`);
+      markPayoutFailed(reference, `Paystack transfer ${status}`);
+    } else if (status === "otp") {
+      console.warn("[kova:paystack] transfer requires OTP finalization", payoutId, transfer.transferCode);
     }
     return { payout: getPayoutView(payoutId), sandbox: false };
   } catch (error) {
@@ -165,6 +169,40 @@ export async function requestWithdrawal(merchantId: string, input: WithdrawalInp
       502,
       "payout_failed",
     );
+  }
+}
+
+export async function syncPendingPayouts(merchantId: string, limit = 5): Promise<void> {
+  if (!paystackConfigured()) return;
+  const pending = queryAll<PayoutRow>(
+    `SELECT * FROM payouts
+     WHERE merchant_id = ? AND status = 'PROCESSING' AND transfer_ref IS NOT NULL
+     ORDER BY created_at DESC LIMIT ?`,
+    merchantId,
+    limit,
+  );
+  for (const payout of pending) {
+    const reference = payout.transfer_ref;
+    if (!reference) continue;
+    try {
+      const verified = await verifyTransfer(reference);
+      if (verified.amountKobo > 0 && verified.amountKobo !== payout.amount_kobo) {
+        console.warn("[kova:paystack] payout amount mismatch", {
+          payoutId: payout.id,
+          expected: payout.amount_kobo,
+          received: verified.amountKobo,
+        });
+        continue;
+      }
+      const status = verified.status.toLowerCase();
+      if (status === "success" || status === "completed") {
+        markPayoutSuccess(verified.reference || reference, verified.transferCode || payout.transfer_code);
+      } else if (["failed", "abandoned", "reversed"].includes(status)) {
+        markPayoutFailed(verified.reference || reference, verified.failures || verified.reason || `Paystack transfer ${status}`);
+      }
+    } catch (error) {
+      console.warn("[kova:paystack] payout sync failed", payout.id, error instanceof Error ? error.message : error);
+    }
   }
 }
 

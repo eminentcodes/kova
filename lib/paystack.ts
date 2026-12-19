@@ -7,7 +7,14 @@ export function paystackSecretKey(): string {
 }
 
 export function paystackConfigured(): boolean {
-  return /^sk_(test|live)_/.test(paystackSecretKey());
+  return paystackMode() !== null;
+}
+
+export function paystackMode(): "test" | "live" | null {
+  const key = paystackSecretKey();
+  if (key.startsWith("sk_test_")) return "test";
+  if (key.startsWith("sk_live_")) return "live";
+  return null;
 }
 
 function paystackBaseUrl(): string {
@@ -82,6 +89,7 @@ export interface VerifyTransactionResult {
   status: string;
   amount: number;
   reference: string;
+  currency?: string;
   metadata?: Record<string, unknown>;
   customer?: { first_name?: string; last_name?: string; email?: string };
 }
@@ -90,6 +98,27 @@ export async function verifyTransaction(reference: string): Promise<VerifyTransa
   return paystackRequest<VerifyTransactionResult>(`/transaction/verify/${encodeURIComponent(reference)}`, {
     method: "GET",
   });
+}
+
+export interface PaystackBank {
+  code: string;
+  name: string;
+}
+
+export async function listBanks(): Promise<PaystackBank[]> {
+  const data = await paystackRequest<Array<{ name?: string; code?: string }>>("/bank?currency=NGN&type=nuban", {
+    method: "GET",
+  });
+  const seen = new Set<string>();
+  const banks: PaystackBank[] = [];
+  for (const entry of data) {
+    const code = String(entry.code ?? "").trim();
+    const name = String(entry.name ?? "").trim();
+    if (!code || !name || seen.has(code)) continue;
+    seen.add(code);
+    banks.push({ code, name });
+  }
+  return banks.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function resolveAccountNumber(
@@ -145,6 +174,39 @@ export async function initiateTransfer(input: {
   };
 }
 
+export interface VerifyTransferResult {
+  status: string;
+  reference: string;
+  transferCode: string;
+  amountKobo: number;
+  reason: string | null;
+  failures: string | null;
+}
+
+export async function verifyTransfer(reference: string): Promise<VerifyTransferResult> {
+  const data = await paystackRequest<{
+    status?: string;
+    reference?: string;
+    transfer_code?: string;
+    amount?: number | string;
+    reason?: string | null;
+    failures?: unknown;
+  }>(`/transfer/verify/${encodeURIComponent(reference)}`, { method: "GET" });
+  return {
+    status: String(data.status ?? "pending"),
+    reference: String(data.reference || reference),
+    transferCode: String(data.transfer_code ?? ""),
+    amountKobo: Number(data.amount ?? 0),
+    reason: typeof data.reason === "string" && data.reason.trim() ? data.reason.trim() : null,
+    failures:
+      typeof data.failures === "string"
+        ? data.failures.trim()
+        : data.failures
+          ? JSON.stringify(data.failures)
+          : null,
+  };
+}
+
 export function computePaystackSignature(rawBody: string, secretKey: string): string {
   return createHmac("sha512", secretKey).update(rawBody, "utf8").digest("hex");
 }
@@ -171,6 +233,7 @@ export interface PaystackWebhookEvent {
     reference?: string;
     status?: string;
     amount?: number;
+    currency?: string;
     transfer_code?: string;
     reason?: string;
     metadata?: Record<string, unknown> | string | null;

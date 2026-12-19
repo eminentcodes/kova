@@ -4,6 +4,10 @@ export function twilioConfigured(): boolean {
   return Boolean(process.env.TWILIO_ACCOUNT_SID?.trim() && process.env.TWILIO_AUTH_TOKEN?.trim());
 }
 
+function twilioApiBaseUrl(): string {
+  return (process.env.TWILIO_API_BASE_URL?.trim() || "https://api.twilio.com").replace(/\/+$/, "");
+}
+
 export function twilioWhatsAppFrom(): string {
   const raw = process.env.TWILIO_WHATSAPP_FROM?.trim() || "whatsapp:+14155238886";
   return raw.startsWith("whatsapp:") ? raw : `whatsapp:${raw}`;
@@ -13,10 +17,13 @@ export function toWhatsAppAddress(phone: string): string {
   return phone.startsWith("whatsapp:") ? phone : `whatsapp:${phone}`;
 }
 
-export async function sendWhatsAppMessage(
-  to: string,
-  body: string,
-): Promise<{ ok: boolean; simulated: boolean }> {
+export interface SendWhatsAppResult {
+  ok: boolean;
+  simulated: boolean;
+  error?: string;
+}
+
+export async function sendWhatsAppMessage(to: string, body: string): Promise<SendWhatsAppResult> {
   if (!twilioConfigured()) {
     if (process.env.KOVA_QUIET !== "1") {
       console.info(`[kova:whatsapp] simulated -> ${to}: ${body.replace(/\n+/g, " | ")}`);
@@ -31,7 +38,7 @@ export async function sendWhatsAppMessage(
     Body: body,
   });
   try {
-    const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {
+    const response = await fetch(`${twilioApiBaseUrl()}/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {
       method: "POST",
       headers: {
         Authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString("base64")}`,
@@ -42,14 +49,35 @@ export async function sendWhatsAppMessage(
       signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok) {
-      console.error(`[kova:whatsapp] Twilio send failed with status ${response.status}`);
-      return { ok: false, simulated: false };
+      const detail = (await response.text().catch(() => "")).slice(0, 300);
+      console.error(
+        `[kova:whatsapp] Twilio send failed with status ${response.status}${detail ? `: ${detail}` : ""}`,
+      );
+      return { ok: false, simulated: false, error: `Twilio returned HTTP ${response.status}` };
     }
     return { ok: true, simulated: false };
   } catch (error) {
     console.error("[kova:whatsapp] Twilio send failed", error);
-    return { ok: false, simulated: false };
+    return { ok: false, simulated: false, error: "Could not reach Twilio" };
   }
+}
+
+export function twilioWebhookUrl(req: Request): string {
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "");
+  const requestUrl = new URL(req.url);
+  let base = configured;
+  if (!base) {
+    const proto =
+      req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
+      requestUrl.protocol.replace(/:$/, "") ||
+      "https";
+    const host =
+      req.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+      req.headers.get("host")?.trim() ||
+      requestUrl.host;
+    base = `${proto}://${host}`;
+  }
+  return `${base}/api/webhooks/whatsapp${requestUrl.search}`;
 }
 
 export function escapeXml(value: string): string {

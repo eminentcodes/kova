@@ -15,7 +15,7 @@ import {
   toPublicUser,
   updateBusinessName,
 } from "./users";
-import { createInvoice, getInvoiceView } from "./invoices";
+import { createInvoice, getInvoicePayerPhone, getInvoiceView } from "./invoices";
 import { getReceiptView } from "./receipts";
 
 export interface WhatsAppInbound {
@@ -299,10 +299,17 @@ export async function notifySettledReceipt(input: {
       const payer = queryOne<UserRow>("SELECT * FROM users WHERE id = ?", invoice.payerId);
       if (payer?.whatsapp_linked === 1 && payer.whatsapp_number) targets.add(payer.whatsapp_number);
     }
+    const payerPhone = getInvoicePayerPhone(invoice.id);
+    if (payerPhone) targets.add(payerPhone);
     const deliveries: ReceiptNotificationResult["deliveries"] = [];
     for (const to of targets) {
       const sent = await sendWhatsAppMessage(to, message);
-      deliveries.push({ to, simulated: sent.simulated, ok: sent.ok });
+      deliveries.push({
+        to,
+        simulated: sent.simulated,
+        ok: sent.ok,
+        ...(sent.error ? { error: sent.error } : {}),
+      });
     }
     return { deliveries };
   } catch (error) {

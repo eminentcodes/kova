@@ -98,7 +98,7 @@ Social commerce runs on WhatsApp, but WhatsApp has no native Naira checkout flow
 - A payer without a Kova account opens the same payment link.
 - When Paystack credentials are absent, Kova shows a deterministic sandbox virtual account and a labelled **Simulate bank confirmation** control.
 - When Paystack is configured, Kova calls Paystack transaction initialization and redirects to hosted checkout for bank transfer, card or USSD.
-- The Paystack `charge.success` webhook is verified with HMAC-SHA512 and checked for exact amount before settling through the same `settleInvoice()` service.
+- The Paystack `charge.success` webhook or the server-side return callback (`POST /api/payments/verify`) checks reference ownership, NGN currency and exact amount before settling through the same `settleInvoice()` service.
 
 ### 2.2 End-to-end user journey
 
@@ -271,10 +271,10 @@ Indexes cover invoice merchant, payer and gateway reference lookups and payout m
 
 #### C. Paystack inflows and outflows
 
-- **Inflow (guest rail):** `POST /api/payments/initialize` creates an NGN Paystack transaction when configured. The `charge.success` webhook is verified with `x-paystack-signature` (HMAC-SHA512 over the raw body), checked against the invoice amount, then passed to `settleInvoice()`.
+- **Inflow (guest rail):** `POST /api/payments/initialize` creates an NGN Paystack transaction when configured and stores optional guest payer phone metadata. Settlement is accepted through the signed `charge.success` webhook (HMAC-SHA512 over the raw body) or the return callback at `POST /api/payments/verify` (Paystack `/transaction/verify/:reference`). Both check reference ownership, NGN currency and exact amount before `confirmBankTransfer()`.
 - **Sandbox fallback:** without keys, the checkout shows a deterministic sandbox account and a **Simulate bank confirmation** action. The UI labels it as sandbox.
-- **Bank resolution:** `GET /api/banks` serves the Nigerian bank list; `POST /api/banks/resolve` uses Paystack or a deterministic sandbox resolver.
-- **Payouts:** `POST /api/payouts` validates balance, resolves the NUBAN, debits atomically, creates a `PROCESSING` payout, and calls Paystack recipient + transfer when configured. Webhooks transition the payout to `SUCCESS` or `FAILED`.
+- **Bank resolution:** `GET /api/banks` reads and caches Paystack's NGN NUBAN bank list when configured, falling back to the built-in list; `POST /api/banks/resolve` uses Paystack or a deterministic sandbox resolver.
+- **Payouts:** `POST /api/payouts` validates balance, resolves the NUBAN, debits atomically, creates a `PROCESSING` payout, and calls Paystack recipient + transfer with a unique `KOVA-WDR-...` reference when configured. Webhooks or `GET /api/payouts` verification reconcile the payout to `SUCCESS` or `FAILED`; failed payouts restore the balance.
 
 #### D. WhatsApp gateway and account linking
 
@@ -283,7 +283,8 @@ Indexes cover invoice merchant, payer and gateway reference lookups and payout m
 - `Invoice 25000 Senator Native Wear` calls the same `createInvoice()` service as the dashboard and replies with the payment link.
 - `Business New Name`, `Balance` and `Hi` round out the merchant commands.
 - An unknown sender who sends `Hi` gets a starter merchant profile and a generated PIN.
-- `notifySettledReceipt()` sends the signed receipt link to a linked merchant and linked signed-in payer only.
+- `notifySettledReceipt()` sends the signed receipt link to the linked merchant, a linked signed-in payer and any guest payer phone supplied at checkout.
+- With Twilio configured, inbound webhooks validate `X-Twilio-Signature` using `NEXT_PUBLIC_APP_URL` or forwarded protocol/host headers, and outbound failures are logged without rolling back settlement.
 
 #### E. Auth and sessions
 
@@ -344,12 +345,12 @@ The old chain-era layer has been removed from the working tree, not archived in 
 | Invoice creation, lookup and ledger | Implemented |
 | Kova Wallet settlement | Implemented and tested |
 | Guest sandbox bank rail | Implemented and tested |
-| Paystack hosted checkout, webhook, resolve, transfer adapter | Implemented; live keys not configured |
+| Paystack hosted checkout, callback verify, live bank list/resolve, webhook, payout sync | Implemented and tested against local mock; live keys not configured |
 | ML-DSA-65 signing, key discovery, verification, tamper test | Implemented and tested |
 | Receipt page, QR, seal inspector, JSON export | Implemented |
 | Merchant withdrawal + payout history | Implemented and tested in sandbox |
 | WhatsApp linking, commands, simulator, notifications | Implemented and tested |
-| Twilio webhook signature validation + outbound sender | Implemented; live keys not configured |
+| Twilio signed webhook, link/command flow, receipt delivery + failure logging | Implemented and tested against local mock; live keys not configured |
 | No-legacy-layer source guard | Implemented and passing |
 | Tests, TypeScript, production build | Passing |
 | Docs, architecture SVG, screenshots | Complete |
@@ -409,7 +410,7 @@ Do not quote unverified industry statistics in the video. Use the concrete count
 
 - [x] Web2 Kova implementation with no legacy chain layer
 - [x] Existing visual styling preserved
-- [x] `npm test` passing (10 checks + TypeScript)
+- [x] `npm test` passing (11 checks + TypeScript)
 - [x] `npm run build` passing
 - [x] README, judge guide, proofs, architecture, API, operations, submission and walkthrough
 - [x] Architecture SVG and screenshots

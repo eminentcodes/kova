@@ -10,7 +10,7 @@ npm test
 npm run build
 ```
 
-`npm test` runs `scripts/test-kova.mjs` followed by `tsc --noEmit`. The current suite passes 10 checks:
+`npm test` runs `scripts/test-kova.mjs` followed by `tsc --noEmit`. The current suite passes 11 checks:
 
 | # | Check | What It Proves |
 | --- | --- | --- |
@@ -23,7 +23,8 @@ npm run build
 | 7 | Bank resolution and withdrawal sandbox debit, record, reject excess and refund failures | Merchant payout balance accounting and failure recovery |
 | 8 | WhatsApp links accounts, creates invoices, onboards unknown senders and queues receipts | The WhatsApp command service shares invoice creation and settlement notifications |
 | 9 | Paystack HMAC and Twilio signatures reject altered payloads | Webhook request authentication works and rejects modified bodies |
-| 10 | Repository source contains no chain-era identifiers | Product code, scripts and dependencies contain no legacy distributed-ledger layer |
+| 10 | Live Paystack and Twilio adapters complete checkout, payout sync and WhatsApp delivery against a local HTTP mock | Bank listing, NUBAN resolution, transaction init/verify, signed receipt delivery with payer phone, transfer reconciliation/refund and Twilio auth/error handling follow the live request contracts |
+| 11 | Repository source contains no chain-era identifiers | Product code, scripts and dependencies contain no legacy distributed-ledger layer |
 
 ## Receipt Signature Proof
 
@@ -79,7 +80,8 @@ The payout path is in [`lib/services/payouts.ts`](lib/services/payouts.ts):
 - Account resolution runs before the balance debit.
 - The debit and `PROCESSING` payout row are written in one transaction.
 - In sandbox mode the row becomes `SUCCESS` with a `SBX-WDR-...` reference.
-- With Paystack configured, a failed transfer marks the payout `FAILED` and restores the merchant balance.
+- With Paystack configured, each transfer uses a unique `KOVA-WDR-<payoutId>-<token>` reference. Immediate success/completed states become `SUCCESS`; immediate failure/abandonment/reversal marks `FAILED` and restores the merchant balance.
+- Pending payouts remain `PROCESSING`. `GET /api/payouts` reconciles pending transfers through Paystack `/transfer/verify/:reference`, and the withdrawal screen polls while live payouts are pending.
 
 ## WhatsApp Proof
 
@@ -89,7 +91,7 @@ The WhatsApp pathway is in [`lib/services/whatsapp.ts`](lib/services/whatsapp.ts
 - An unknown sender who sends `Hi` gets a merchant profile with a generated PIN and dashboard login link.
 - `Invoice 25000 Senator Native Wear` calls the same `createInvoice()` service used by the web dashboard.
 - `Business ...` renames the merchant; `Balance` reports the wallet balance.
-- Settlement notifications go only to the linked merchant and, when present, the linked signed-in payer.
+- Settlement notifications go to the linked merchant, a linked signed-in payer and any guest payer phone supplied at checkout.
 - With Twilio credentials, inbound requests are checked with the `X-Twilio-Signature` helper in [`lib/twilio.ts`](lib/twilio.ts). Without credentials, the simulator runs the same handler and logs simulated outbound messages.
 
 ## Screenshots
@@ -112,4 +114,6 @@ The committed repository does not include Paystack or Twilio secrets. The defaul
 - the labelled sandbox bank resolver and payout path for withdrawals;
 - the in-app WhatsApp simulator.
 
-When an operator adds live credentials, the same routes switch to Paystack hosted checkout, bank resolution, transfer recipients and Twilio webhook validation. Live behavior depends on the operator's gateway account, webhook configuration and available balance.
+When an operator adds live credentials, the same routes switch to Paystack hosted checkout, live bank listing and NUBAN resolution, callback verification, transfer recipients with pending-status reconciliation, and Twilio webhook validation/outbound delivery. Live behavior depends on the operator's gateway account, webhook configuration and available balance.
+
+Test 10 exercises those adapter paths against a local mock HTTP server. It does not contact Paystack or Twilio and does not require real credentials; it verifies request shape, signature checks, idempotency and failure handling before production keys are supplied.

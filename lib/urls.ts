@@ -18,7 +18,11 @@ export function receiptUrl(receiptId: string): string {
 }
 
 export function whatsappBotNumber(): string {
-  return (process.env.WHATSAPP_BOT_NUMBER || "14155238886").replace(/[^\d]/g, "");
+  const configured = process.env.WHATSAPP_BOT_NUMBER?.trim();
+  if (configured) return configured.replace(/[^\d]/g, "");
+  const from = process.env.TWILIO_WHATSAPP_FROM?.trim();
+  if (from) return from.replace(/[^\d]/g, "");
+  return "14155238886";
 }
 
 export function whatsappDeepLink(code: string): string {

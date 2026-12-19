@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { nowIso } from "@/lib/format";
-import { paystackConfigured } from "@/lib/paystack";
+import { paystackConfigured, paystackMode } from "@/lib/paystack";
 import { getPqcPublicInfo } from "@/lib/pqc";
 import { twilioConfigured } from "@/lib/twilio";
 
@@ -16,7 +16,7 @@ export async function GET() {
       version: "2.0.0",
       database: "sqlite",
       pqc: { algorithm: pqc.algorithm, keyId: pqc.keyId, spec: pqc.spec },
-      paystack: { configured: paystackConfigured() },
+      paystack: { configured: paystackConfigured(), mode: paystackMode() },
       whatsapp: { configured: twilioConfigured() },
       time: nowIso(),
     });

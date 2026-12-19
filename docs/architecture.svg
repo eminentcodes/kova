@@ -171,9 +171,9 @@
   <text x="916" y="838" class="mono">lib/paystack.ts</text>
   <line x1="916" y1="854" x2="1146" y2="854" stroke="#c8d2c2"/>
   <text x="916" y="878" class="body-s">NGN hosted checkout</text>
-  <text x="916" y="900" class="body-s">Bank account resolution</text>
-  <text x="916" y="922" class="body-s">Transfer recipient + payout</text>
-  <text x="916" y="944" class="body-s">HMAC-SHA512 webhook check</text>
+  <text x="916" y="900" class="body-s">Live bank list + NUBAN resolver</text>
+  <text x="916" y="922" class="body-s">Recipient + payout reconciliation</text>
+  <text x="916" y="944" class="body-s">Webhook + callback verification</text>
   <text x="916" y="968" class="body-s">No keys: labelled sandbox rail</text>
 
   <rect x="1184" y="742" width="334" height="242" rx="14" class="optional"/>
@@ -186,7 +186,7 @@
   <text x="1206" y="900" class="body-s">X-Twilio-Signature verification</text>
   <text x="1206" y="922" class="body-s">Outbound replies + receipt notifications</text>
   <text x="1206" y="944" class="body-s">No keys: in-app simulator + logs</text>
-  <text x="1206" y="968" class="body-s">Only linked merchant / payer get receipts</text>
+  <text x="1206" y="968" class="body-s">Receipts: merchant, payer + guest phone</text>
 
   <!-- Footer flow strip -->
   <rect x="60" y="1034" width="1480" height="92" rx="16" class="deep"/>

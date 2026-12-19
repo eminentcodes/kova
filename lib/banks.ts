@@ -1,5 +1,5 @@
 import { AppError } from "./errors";
-import { paystackConfigured, resolveAccountNumber } from "./paystack";
+import { listBanks, paystackConfigured, resolveAccountNumber } from "./paystack";
 import type { Bank } from "./types";
 
 export const NIGERIAN_BANKS: Bank[] = [
@@ -41,6 +41,30 @@ export function findBank(code: string): Bank | undefined {
   return NIGERIAN_BANKS.find((bank) => bank.code === code.trim());
 }
 
+let liveBankCache: { banks: Bank[]; fetchedAt: number } | null = null;
+const BANK_CACHE_MS = 6 * 60 * 60 * 1000;
+
+export function clearBankCache(): void {
+  liveBankCache = null;
+}
+
+export async function listSupportedBanks(): Promise<Bank[]> {
+  if (!paystackConfigured()) return NIGERIAN_BANKS;
+  if (liveBankCache && Date.now() - liveBankCache.fetchedAt < BANK_CACHE_MS) {
+    return liveBankCache.banks;
+  }
+  try {
+    const live = await listBanks();
+    if (live.length > 0) {
+      liveBankCache = { banks: live, fetchedAt: Date.now() };
+      return live;
+    }
+  } catch (error) {
+    console.warn("[kova:paystack] bank list fetch failed", error instanceof Error ? error.message : error);
+  }
+  return NIGERIAN_BANKS;
+}
+
 export function normalizeAccountNumber(input: string): string {
   return String(input ?? "").replace(/[\s-]/g, "");
 }
@@ -55,7 +79,8 @@ export function sandboxAccountName(accountNumber: string): string {
 export async function resolveBankAccount(bankCodeInput: string, accountNumberInput: string): Promise<ResolvedAccount> {
   const bankCode = String(bankCodeInput ?? "").trim();
   const accountNumber = normalizeAccountNumber(accountNumberInput);
-  const bank = findBank(bankCode);
+  const supported = await listSupportedBanks();
+  const bank = supported.find((entry) => entry.code === bankCode);
   if (!bank) throw new AppError("Select a supported Nigerian bank", 400, "invalid_bank");
   if (!/^\d{10}$/.test(accountNumber)) {
     throw new AppError("Enter a 10-digit NUBAN account number", 400, "invalid_account_number");

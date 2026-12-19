@@ -37,6 +37,7 @@ The login page creates these accounts on first use. New buyer accounts receive â
 | Does the verifier check more than the signature? | `verifyReceipt()` in `lib/services/receipts.ts` cross-checks receipt and invoice fields before returning valid |
 | Is the public key discoverable? | `GET /api/pqc` and `GET /.well-known/kova-pqc.json` |
 | Does WhatsApp share the same service layer? | `lib/services/whatsapp.ts` calls `createInvoice()` from `lib/services/invoices.ts`; the simulator calls `/api/whatsapp/simulate` |
+| Do Paystack callbacks and payouts reconcile safely? | `app/api/payments/verify/route.ts` checks reference/currency/amount; `lib/services/payouts.ts` verifies pending transfers and restores failed balances |
 | Is the bank rail honest about sandbox mode? | `lib/paystack.ts`, `lib/sandbox.ts`, `app/api/payments/*`, `components/workspace/Pay.tsx` |
 | Were the old chain-era layers removed? | `npm test` includes a source guard in `scripts/test-kova.mjs`; `package.json` has no chain client or contract compiler |
 
@@ -46,6 +47,7 @@ The login page creates these accounts on first use. New buyer accounts receive â
 - **Real cryptography:** ML-DSA-65 keys, signatures and verification run in the Node server.
 - **Real web app:** Next.js App Router pages and API handlers cover the merchant desk, buyer checkout, receipt, verifier, withdrawal flow and WhatsApp simulator.
 - **Real webhook validation:** Paystack HMAC-SHA512 and Twilio request signatures have unit coverage.
+- **Real adapter contracts:** Paystack bank listing, NUBAN resolution, transaction verify, transfer verify/refund and Twilio outbound delivery/signature checks run against a local mock HTTP server in test 10.
 
 ## What Is Sandboxed By Default
 
@@ -54,7 +56,7 @@ The login page creates these accounts on first use. New buyer accounts receive â
 - Bank account resolution and withdrawals use deterministic sandbox responses until Paystack credentials are configured.
 - The live Paystack path uses hosted checkout. Kova does not claim to create NUBAN accounts directly.
 
-The app's `/api/health` endpoint reports whether Paystack and WhatsApp credentials are configured.
+The app's `/api/health` endpoint reports whether Paystack and WhatsApp credentials are configured, including Paystack `test`/`live` mode. Real keys and public webhook URLs still need to be supplied by the operator before live money or WhatsApp messages move.
 
 ## Test And Build
 
@@ -63,7 +65,7 @@ npm test
 npm run build
 ```
 
-`npm test` runs ten Node checks plus `tsc --noEmit`. The checks cover kobo parsing, signup and PIN hashing, invoice creation, atomic wallet settlement, ML-DSA-65 tamper detection, sandbox bank settlement, withdrawals, WhatsApp linking and commands, webhook signatures and the source guard. The production build was verified with Next.js 15.5.
+`npm test` runs eleven Node checks plus `tsc --noEmit`. The checks cover kobo parsing, signup and PIN hashing, invoice creation, atomic wallet settlement, ML-DSA-65 tamper detection, sandbox bank settlement, withdrawals, WhatsApp linking and commands, webhook signatures, live Paystack/Twilio adapter contracts against a local mock and the source guard. The production build was verified with Next.js 15.5.
 
 ## How This Maps To Judging
 

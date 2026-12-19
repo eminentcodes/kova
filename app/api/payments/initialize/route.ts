@@ -4,7 +4,8 @@ import { readJsonObject, readOptionalString, readString } from "@/lib/http";
 import { randomToken } from "@/lib/ids";
 import { initializeTransaction, paystackConfigured } from "@/lib/paystack";
 import { sandboxVirtualAccount } from "@/lib/sandbox";
-import { getInvoiceView, setInvoiceGatewayRef } from "@/lib/services/invoices";
+import { getInvoiceView, setInvoiceGatewayRef, setInvoicePayerPhone } from "@/lib/services/invoices";
+import { normalizePhoneOrThrow } from "@/lib/services/users";
 import { getAppUrl } from "@/lib/urls";
 
 export const runtime = "nodejs";
@@ -20,6 +21,10 @@ export async function POST(req: Request) {
     if (invoice.status !== "PENDING") {
       throw new AppError("This invoice is already settled", 409, "invoice_settled");
     }
+
+    const phoneInput = readOptionalString(body, "phoneNumber") ?? readOptionalString(body, "payerPhone");
+    const payerPhone = phoneInput?.trim() ? normalizePhoneOrThrow(phoneInput) : null;
+    if (payerPhone) setInvoicePayerPhone(invoice.id, payerPhone);
 
     if (!paystackConfigured()) {
       return NextResponse.json({
@@ -40,7 +45,7 @@ export async function POST(req: Request) {
         amountKobo: invoice.amountKobo,
         reference,
         callbackUrl: `${getAppUrl()}/pay/${invoice.id}`,
-        metadata: { invoiceId: invoice.id, payerName },
+        metadata: { invoiceId: invoice.id, payerName, payerPhone: payerPhone ?? undefined },
       });
       setInvoiceGatewayRef(invoice.id, initialized.reference);
       return NextResponse.json({

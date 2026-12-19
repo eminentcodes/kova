@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { handleWhatsAppMessage } from "@/lib/services/whatsapp";
-import { escapeXml, validateTwilioSignature } from "@/lib/twilio";
+import { escapeXml, twilioWebhookUrl, validateTwilioSignature } from "@/lib/twilio";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,8 +24,7 @@ export async function POST(req: Request) {
     return xmlResponse("Could not read the message. Send Hi to try again.", 400);
   }
 
-  const configuredBase = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "");
-  const signatureUrl = configuredBase ? `${configuredBase}/api/webhooks/whatsapp` : req.url;
+  const signatureUrl = twilioWebhookUrl(req);
   const signature = req.headers.get("x-twilio-signature");
   if (!validateTwilioSignature(signatureUrl, params, signature)) {
     return xmlResponse("Invalid webhook signature.", 403);

@@ -28,7 +28,7 @@ npm run build
 npm start
 ```
 
-Check <http://localhost:3000/api/health>. During local sandbox work it should report `ok: true`, `paystack.configured: false` and `whatsapp.configured: false` unless keys are supplied.
+Check <http://localhost:3000/api/health>. During local sandbox work it should report `ok: true`, `paystack.configured: false`, `paystack.mode: null` and `whatsapp.configured: false` unless keys are supplied.
 
 ## Environment Variables
 
@@ -49,6 +49,7 @@ Copy `.env.example` to `.env.local`. Never commit `.env.local` or raw secret val
 | `TWILIO_ACCOUNT_SID` | Live WhatsApp | Twilio account SID. |
 | `TWILIO_AUTH_TOKEN` | Live WhatsApp | Twilio auth token. Twilio activates when both SID and token are present. |
 | `TWILIO_WHATSAPP_FROM` | No | Defaults to `whatsapp:+14155238886`. |
+| `TWILIO_API_BASE_URL` | No | Defaults to `https://api.twilio.com`. Useful behind a proxy or when testing against a local mock server. |
 | `WHATSAPP_BOT_NUMBER` | No | Digits used in `https://wa.me/<number>` deep links; defaults to `14155238886`. |
 | `KOVA_DISABLE_DEMO` | No | Set `1` to disable the judge demo sign-in endpoint and buttons. |
 | `KOVA_COOKIE_INSECURE` | No | Set `1` only when testing production builds over plain HTTP behind a proxy. |
@@ -125,17 +126,20 @@ The sandbox rail is intentionally labelled in the UI and API. Do not present it 
    ```
 
 5. Subscribe to at least `charge.success`, `transfer.success`, `transfer.failed` and `transfer.reversed`.
-6. Confirm `/api/health` reports `paystack.configured: true`.
+6. Confirm `/api/health` reports `paystack.configured: true` and `paystack.mode: "test"` or `"live"`.
 
 Live behavior:
 
-- Guest checkout calls Paystack `POST /transaction/initialize` with the amount in kobo and a reference like `KOVA-INV-8492-AB12`.
+- Guest checkout calls Paystack `POST /transaction/initialize` with the amount in kobo, a reference like `KOVA-INV-8492-AB12` and a callback URL back to `/pay/<invoiceId>`.
+- `GET /api/banks` reads Paystack's NUBAN bank list (`/bank?currency=NGN&type=nuban`), caches it for six hours and falls back to the built-in Nigerian bank list if Paystack is unavailable.
 - The buyer completes Paystack hosted checkout for bank transfer, card or USSD.
-- Paystack sends `charge.success`. Kova verifies `x-paystack-signature` as HMAC-SHA512 of the raw body, checks the amount matches the invoice, then settles the invoice and signs the receipt.
-- Withdrawals resolve the NUBAN, create a transfer recipient and initiate a transfer from the Paystack balance.
-- If a transfer fails immediately or through a webhook, Kova marks the payout `FAILED` and restores the merchant balance.
+- Settlement can arrive through Paystack's signed `charge.success` webhook or through the browser return callback at `POST /api/payments/verify`. Both paths validate the reference, NGN currency and exact kobo amount before settling idempotently and issuing one signed receipt.
+- An optional payer WhatsApp number supplied at checkout is stored on the invoice and included in Paystack metadata so the guest payer receives the signed receipt notification as well as the merchant.
+- Withdrawals resolve the NUBAN, create a transfer recipient and initiate a transfer from the Paystack balance with a unique `KOVA-WDR-<payoutId>-<token>` reference.
+- If a transfer fails immediately or through a webhook, Kova marks the payout `FAILED` and restores the merchant balance. Immediate success or completed states are recorded as `SUCCESS`.
+- A pending transfer stays `PROCESSING`. `GET /api/payouts` verifies pending transfers against Paystack `/transfer/verify/:reference` and reconciles the status, while the withdrawal screen polls while any payout is still processing.
 
-Paystack requires a funded balance or enabled test transfers for payouts. A successful API call that returns `pending` leaves the payout in `PROCESSING` until a webhook arrives. The repository does not silently treat `pending` as `SUCCESS`.
+Paystack requires a funded balance or enabled test transfers for payouts. A successful API call that returns `pending` leaves the payout in `PROCESSING` until a webhook or verified status check confirms the result. The repository does not silently treat `pending` as `SUCCESS`.
 
 ## Twilio WhatsApp Setup
 
@@ -150,8 +154,8 @@ Without Twilio credentials:
 
 ### Live Twilio Mode
 
-1. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM` and `WHATSAPP_BOT_NUMBER`.
-2. Set `NEXT_PUBLIC_APP_URL` to the public HTTPS origin. Twilio signature validation uses `<NEXT_PUBLIC_APP_URL>/api/webhooks/whatsapp`.
+1. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM` and `WHATSAPP_BOT_NUMBER`. Set `TWILIO_API_BASE_URL` only when using a proxy or local mock server.
+2. Set `NEXT_PUBLIC_APP_URL` to the public HTTPS origin. Twilio signature validation uses `<NEXT_PUBLIC_APP_URL>/api/webhooks/whatsapp`; if `NEXT_PUBLIC_APP_URL` is absent, Kova falls back to forwarded protocol and host headers.
 3. In Twilio, point the WhatsApp inbound webhook to:
 
    ```text
@@ -159,9 +163,9 @@ Without Twilio credentials:
    ```
 
    Use HTTP `POST`.
-4. Send `Hi`, `LINK-XXXX`, `Invoice 25000 Senator Native Wear`, `Business New Name` or `Balance` from a Nigerian WhatsApp number.
+4. When using the Twilio WhatsApp Sandbox, first send `join <sandbox-code>` from the phone to the sandbox number. Then send `Hi`, `LINK-XXXX`, `Invoice 25000 Senator Native Wear`, `Business New Name` or `Balance` from a Nigerian WhatsApp number.
 
-When Twilio is configured, Kova verifies `X-Twilio-Signature` against the request URL and sorted form parameters. Invalid signatures return HTTP 403 XML. Settlement notifications go to the linked merchant WhatsApp number and, if the payer is a signed-in Kova user with a linked number, the linked payer.
+When Twilio is configured, Kova verifies `X-Twilio-Signature` against the request URL and sorted form parameters. Invalid signatures return HTTP 403 XML. Settlement notifications go to the linked merchant WhatsApp number, a linked signed-in payer, and any guest payer phone supplied during checkout. Delivery failures are logged with the provider error and do not roll back an already-settled payment.
 
 ## Vercel Deployment
 
@@ -218,9 +222,11 @@ Health endpoint: `GET /api/health` returns HTTP `200` when SQLite and the receip
 | `Kova requires Node.js 22.5 or newer` | Upgrade Node and confirm `node -v` |
 | `SQLITE_BUSY` or database lock | Ensure only one process writes the same file; check WAL files and `busy_timeout` |
 | Demo accounts missing | Run `npm run seed` or sign in with the judge demo buttons on `/login` |
-| Paystack tab shows sandbox account | `PAYSTACK_SECRET_KEY` is absent or does not start with `sk_test_` / `sk_live_` |
+| Paystack tab shows sandbox account | `PAYSTACK_SECRET_KEY` is absent or does not start with `sk_test_` / `sk_live_`; check `paystack.mode` on `/api/health` |
 | Sandbox confirmation returns 403 | Paystack is configured and `KOVA_SANDBOX` is not `1` |
 | Paystack webhook returns 401 | Signature header missing or does not match raw body with the configured secret |
-| Twilio webhook returns 403 | `NEXT_PUBLIC_APP_URL` does not match the public webhook URL used by Twilio |
+| Live payout stays `PROCESSING` | Wait for the transfer webhook or refresh `/api/payouts`; Kova verifies pending transfers against Paystack |
+| Twilio webhook returns 403 | `NEXT_PUBLIC_APP_URL` (or forwarded protocol/host headers) does not match the public webhook URL used by Twilio |
+| Twilio accepts no inbound commands | Join the Twilio Sandbox from the sending phone before sending Kova commands |
 | Receipt verification fails after a key change | The active public key no longer matches the signing key used for that receipt |
 | Health endpoint returns 503 | Inspect server logs for invalid key lengths or SQLite path errors |

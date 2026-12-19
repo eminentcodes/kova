@@ -62,6 +62,12 @@ export default function Withdraw({ initialUser }: { initialUser: PublicUser }) {
     void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    if (sandbox || !payouts.some((payout) => payout.status === "PROCESSING")) return;
+    const timer = setInterval(() => void refresh(true), 6000);
+    return () => clearInterval(timer);
+  }, [payouts, sandbox, refresh]);
+
   async function resolveAccount() {
     const digits = accountNumber.replace(/\D/g, "");
     if (!bankCode) throw new Error("Choose your bank first.");
@@ -87,6 +93,10 @@ export default function Withdraw({ initialUser }: { initialUser: PublicUser }) {
     setResolved(null);
     await refresh(true);
   }
+
+  const currentLastPayout = lastPayout
+    ? payouts.find((payout) => payout.id === lastPayout.id) ?? lastPayout
+    : null;
 
   return (
     <>
@@ -215,10 +225,11 @@ export default function Withdraw({ initialUser }: { initialUser: PublicUser }) {
             ))}
           </div>
           {withdrawJob.error && <Notice error>{withdrawJob.error}</Notice>}
-          {lastPayout && (
-            <Notice>
-              Withdrawal {lastPayout.id} is {payoutStatusLabel(lastPayout.status).toLowerCase()}:{" "}
-              {formatKobo(lastPayout.amountKobo)} to {lastPayout.bankName}.
+          {currentLastPayout && (
+            <Notice error={currentLastPayout.status === "FAILED"}>
+              Withdrawal {currentLastPayout.id} is {payoutStatusLabel(currentLastPayout.status).toLowerCase()}:{" "}
+              {formatKobo(currentLastPayout.amountKobo)} to {currentLastPayout.bankName}.
+              {currentLastPayout.failureReason ? ` ${currentLastPayout.failureReason}` : ""}
             </Notice>
           )}
           <button className="wk-btn primary desk-wide" type="submit" disabled={withdrawJob.busy || loading}>
