@@ -50,11 +50,29 @@ Kova gives Nigerian merchants one link, QR code or WhatsApp invoice to collect N
 
 ## The problem
 
-At a Nigerian shop counter, payment confirmation often depends on the customer's phone screen. A merchant waits for an SMS alert, checks a bank app, or inspects a transfer screenshot before releasing goods. Network delays, edited screenshots and fake alert apps create a gap between what the customer shows and what the business actually received.
+Kova is a payment and cryptographic receipt verification platform built for Nigerian retail merchants, tailors, artisans, and social commerce vendors. In everyday Nigerian commerce, business happens in chat, but money moves through fragmented, manual, and easily spoofed bank transfers.
 
-The same gap gets worse when the person collecting the item is not the person paying. A parent pays from work while an aunt collects a school uniform. A business owner pays from a bank app while an assistant picks up supplies. Today the shop shares a 10-digit account number by chat, the payer types it, the payer sends a screenshot back, and a sales attendant still has to call the owner to ask whether the money arrived.
+Nigeria processes the highest volume of real-time instant payments in Africa. Yet at the point of sale—whether in a physical shop or during a remote transaction—payment confirmation remains manual, slow, and exposed to fraud. This creates three major bottlenecks for Nigerian Micro, Small, and Medium Enterprises (MSMEs):
 
-Kova checks the bill and its settlement together:
+### A. The epidemic of fake transfer alerts and social engineering fraud
+
+According to the Nigeria Inter-Bank Settlement System (NIBSS) and Central Bank of Nigeria (CBN) industry fraud reports, Nigerian banks and payment channels lost ₦52.26 billion to fraud in 2024 and ₦25.85 billion in 2025, with mobile and web channels driving the highest attack volumes and social engineering accounting for roughly 48% of all fraud attempts.
+
+Across Nigerian retail hubs—from bustling open markets in Ibadan and Kano to fashion studios and electronics shops in Lagos—merchants rely on visual inspection of a buyer's phone screen or SMS alerts to confirm payment. Fraudsters routinely exploit network delays using fake bank alert apps and edited PDF or image receipts to walk away with physical inventory before a merchant realizes no money ever arrived.
+
+### B. Inter-bank delays and manual account-entry errors
+
+The 2026 State of Inclusive Instant Payment Systems (SIIPS) Report (published by AfricaNenda, UNECA, and the World Bank) revealed that over 50% of surveyed users and MSMEs experienced digital payment failures—specifically delayed transaction confirmations and transfers sent to wrong recipient accounts. Crucially, 43% of users who lost money through these failures reduced their usage of digital payments.
+
+When a customer is standing at a counter waiting for an inter-bank NIP transfer alert to drop, commerce grinds to a halt. Merchants either hold paying customers for 15–30 minutes waiting for a bank notification or take the risk of letting them leave unverified. Meanwhile, manually reading out or typing 10-digit NUBAN account numbers frequently results in transposed digits and lost funds.
+
+### C. The third-party payer and WhatsApp commerce disconnect
+
+Informal and social commerce in Nigeria runs overwhelmingly on WhatsApp, yet WhatsApp lacks native Naira checkout infrastructure. Furthermore, a massive share of daily Nigerian retail transactions involve a proxy buyer—where the person negotiating or collecting the item is not the person paying.
+
+Consider a common Nigerian scenario: an aunt visits a tailor's shop to pick up clothes while a parent pays from their office, or an assistant picks up supplies for a boss. Today, this triggers a chaotic relay race: copying an account number, pasting it into WhatsApp, waiting for the payer to make a transfer, forwarding a screenshot back to the buyer, who then shows it to a sales attendant—who still has to call the shop owner to ask, "Oga, did ₦25,000 enter?"
+
+Kova closes all three gaps by checking the bill and its settlement together:
 
 1. **Lock the bill before payment.** The merchant creates one invoice with an exact Naira amount, item description and stable ID. The buyer sees the verified business name and total before choosing a payment rail.
 2. **Collect without account-number retyping.** The merchant shares a link, QR code or WhatsApp message. A customer, staff member or proxy payer can open the same request.
