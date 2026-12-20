@@ -1,126 +1,247 @@
+> **Judging Kova?** Open [JUDGE.md](JUDGE.md) first. It lists the shortest demo path, demo accounts, and the route or test behind each claim.
+
 <div align="center">
 
-<img src="public/kova-mark.svg" alt="Kova" width="76" height="76">
+<img src="public/kova-mark.svg" alt="Kova" width="96" height="96">
 
 # Kova
 
-**Instant Naira invoices. Tamper-proof receipts.**
+### Instant Naira invoices with tamper-proof receipts.
 
-Nigerian merchants quote in Naira, share a link, QR code or WhatsApp message, and get paid by Kova Wallet or bank transfer. Every settled payment produces an ML-DSA-65 signed receipt that any staff member can verify in one scan.
+Kova gives Nigerian merchants one link, QR code or WhatsApp invoice to collect Naira and one signed receipt to prove settlement. Customers pay from a funded Kova Wallet or a guest bank/card rail, and every settled payment is issued an ML-DSA-65 digital receipt that any staff member can verify in one scan.
 
-Built for **Zura Hack: Beta Edition** (online, 7–20 December 2026) in the **Fintech & payments** track.
+[![Zura Hack](https://img.shields.io/badge/Zura%20Hack-Beta%20Edition-0b4032?style=for-the-badge)](https://www.zura.com.ng/hackathon/beta-edition)
+![Track](https://img.shields.io/badge/Track-Fintech%20%26%20payments-e1f478?style=for-the-badge)
+![Signatures](https://img.shields.io/badge/Receipts-ML--DSA--65-0b4032?style=for-the-badge)
+![Next.js](https://img.shields.io/badge/Next.js-15.5-000000?style=for-the-badge&logo=nextdotjs)
+[![License](https://img.shields.io/badge/License-MIT-0b4032?style=for-the-badge)](LICENSE)
+
+### Start here
+
+| Open | What you'll find |
+| --- | --- |
+| **[Run Kova locally](#run-locally)** | Start the app with demo accounts, a seeded signed receipt and working Naira rails. |
+| **[Judge's guide](JUDGE.md)** | What to open, what to try, and the evidence for each requirement. |
+| **[Demo walkthrough](docs/walkthrough.md)** | Step-by-step script with exact routes and talking points. |
+| **[Proofs](PROOFS.md)** | Reproducible checks for settlement, signatures, withdrawals, WhatsApp and gateway adapters. |
+| **[Receipts: check them yourself](#receipts-check-them-yourself)** | How a settled invoice is signed, verified and rejected when edited. |
+| **[Architecture](docs/architecture.md)** | System layers, data model, flows, cryptography and security boundaries. |
+
+<img src="docs/readme/landing-desktop.png" alt="Kova landing page showing the counter story, payment links and receipt verification" width="860">
 
 </div>
 
-![Kova landing page](docs/readme/landing-desktop.png)
+---
 
-## What Kova Does
+## Table of contents
 
-Adeola runs a tailoring studio. A customer's aunt is at the counter, but the parent who ordered the outfit is paying from work. Kova turns the ₦25,000 quote into one payment request. The aunt scans the QR code or forwards the link. The parent pays by Kova Wallet, bank transfer, card or USSD. Kova settles the invoice, credits Adeola's Naira balance and issues a signed receipt. At the door, an attendant scans the receipt QR and sees **VERIFIED & SETTLED** without touching Adeola's bank app.
-
-The product covers the full counter loop:
-
-- **Merchant dashboard**: wallet balance, quick invoice creation, payment link, QR code, live invoice ledger and WhatsApp status.
-- **Buyer checkout**: verified business name, item description, locked Naira total, funded Kova Wallet checkout and a guest bank/card tab.
-- **Signed receipts**: canonical JSON payload, ML-DSA-65 signature, verification QR, shareable link and JSON export.
-- **Public verifier**: receipt ID lookup, optional camera QR scan, green verified state, red tampered state and a tamper-test toggle.
-- **Withdrawals**: Nigerian bank selection, 10-digit NUBAN resolution, atomic balance debit and payout history.
-- **WhatsApp**: account linking, invoice creation from chat, business rename, balance lookup and settled-receipt delivery to merchants, linked payers and guest payer phone numbers, plus a local simulator that calls the same service layer.
-
-## Zura Hack Snapshot
-
-| Item | Detail |
+| Product | Proof and code |
 | --- | --- |
-| Event | Zura Hack: Beta Edition |
-| Dates | 7–20 December 2026 |
-| Deadline | 20 December 2026, 23:59 WAT |
-| Track | Fintech & payments |
-| Judging | Impact 25% · Execution 25% · Design 25% · Pitch 25% |
-| Deliverables | Public repository, write-up, and a public X demo video of 2 minutes or less with `#zurahack` and `@zura_hack` |
-| Repository | <https://github.com/eminentcodes/kova> |
+| [The problem](#the-problem) | [Security model](#security-model) |
+| [What it does](#what-it-does) | [Receipts: check them yourself](#receipts-check-them-yourself) |
+| [How it meets the category](#how-it-meets-the-category) | [Verify it yourself](#verify-it-yourself) |
+| [How it works](#how-it-works) · [Architecture](#architecture) | [Demo accounts and endpoints](#demo-accounts-and-endpoints) |
+| [States of an invoice](#states-of-an-invoice) | [Tech stack: what is used where](#tech-stack-what-is-used-where) |
+| [Payment rails](#payment-rails) | [API reference](#api-reference) · [Repository](#repository) |
+| [Try it](#try-it) | [Run locally](#run-locally) · [What's next](#whats-next) |
+| [Credits](#credits) | [Team](#team) · [License](#license) |
 
-## How A Sale Moves
+---
 
-1. **Create the request.** The merchant opens `/dashboard`, enters an item and Naira amount, and creates an invoice. Kova returns a payment link and QR code. A linked merchant can also send `Invoice 25000 Senator Native Wear` on WhatsApp.
-2. **Open checkout.** The buyer or proxy payer opens `/pay/INV-XXXX`. They see the business name, item and locked total before choosing a rail.
-3. **Settle the payment.** The funded Kova Wallet rail debits the buyer, credits the merchant, marks the invoice settled and writes the receipt inside one SQLite transaction. The guest rail uses a labelled sandbox confirmation, or Paystack hosted checkout when server keys are configured.
-4. **Issue the receipt.** Kova serialises the receipt payload in sorted-key JSON, signs the UTF-8 bytes with ML-DSA-65 and stores the Base64 signature.
-5. **Verify at the door.** Staff open `/verify`, scan the QR or enter the receipt ID. Kova checks the signature and cross-checks the signed fields against the settled invoice. The tamper test edits an amount in memory and shows the signature fail.
+## The problem
 
-## Demo Accounts
+At a Nigerian shop counter, payment confirmation often depends on the customer's phone screen. A merchant waits for an SMS alert, checks a bank app, or inspects a transfer screenshot before releasing goods. Network delays, edited screenshots and fake alert apps create a gap between what the customer shows and what the business actually received.
 
-The login page creates both judge accounts on first use. The same accounts are available through `POST /api/auth/demo`.
+The same gap gets worse when the person collecting the item is not the person paying. A parent pays from work while an aunt collects a school uniform. A business owner pays from a bank app while an assistant picks up supplies. Today the shop shares a 10-digit account number by chat, the payer types it, the payer sends a screenshot back, and a sales attendant still has to call the owner to ask whether the money arrived.
 
-| Role | Name | Phone | PIN | Opening balance |
-| --- | --- | --- | --- | --- |
-| Merchant | Adeola Adebayo · Adeola Tailoring Studio | `0803 000 0001` (`+2348030000001`) | `1234` | ₦45,000.00 |
-| Buyer | Chidi Okafor | `0803 000 0002` (`+2348030000002`) | `1234` | ₦100,000.00 |
+Kova checks the bill and its settlement together:
 
-New buyer signups also start with ₦100,000 in demo credit. Demo top-ups add ₦50,000 at a time, up to a ₦500,000 ceiling per call.
+1. **Lock the bill before payment.** The merchant creates one invoice with an exact Naira amount, item description and stable ID. The buyer sees the verified business name and total before choosing a payment rail.
+2. **Collect without account-number retyping.** The merchant shares a link, QR code or WhatsApp message. A customer, staff member or proxy payer can open the same request.
+3. **Settle through a merchant-controlled rail.** Kova Wallet moves money atomically inside the local ledger. The guest rail uses Paystack hosted checkout when credentials are configured, or a clearly labelled sandbox confirmation otherwise.
+4. **Sign the settlement record.** Kova serialises the receipt in sorted-key JSON, signs the exact bytes with ML-DSA-65 and stores the signature with the receipt.
+5. **Verify at the door.** Staff scan the receipt QR or enter its ID on `/verify`. An authentic receipt shows **VERIFIED & SETTLED**. Any edited amount or field fails signature verification and shows **TAMPERED RECEIPT**.
 
-## Implemented Routes
+---
 
-| Route | Purpose |
+## What it does
+
+| Feature | What the user can do |
 | --- | --- |
-| `/` | Public product page with the Kova counter story and links into the app |
-| `/login` · `/signup` | Phone + PIN authentication and judge demo sign-in |
-| `/dashboard` | Merchant desk or buyer wallet, invoice creation, balance, ledger, WhatsApp status |
-| `/dashboard/whatsapp` | WhatsApp linking, quick commands and sandbox chat simulator |
-| `/dashboard/withdraw` | Merchant bank resolution, withdrawal form and payout history |
-| `/pay/[id]` | Customer checkout with Kova Wallet and Bank transfer / Card tabs |
-| `/receipt/[id]` | Signed receipt, verification QR, seal inspector and JSON download |
-| `/verify` · `/verify/[receiptId]` | Public receipt verifier, camera QR scan and tamper test |
-| `/app` | Redirects to `/dashboard` |
+| **Create a payment request** | Enter an item and Naira amount on the merchant dashboard, or send `Invoice 25000 Senator Native Wear` on WhatsApp. Kova returns an invoice, payment link and QR code. |
+| **Share one checkout** | Send the link or QR to a customer at the counter or to a proxy payer in another location. Neither person types a NUBAN by hand. |
+| **Pay from Kova Wallet** | A signed-in buyer pays from a pre-funded Naira balance. The debit, merchant credit, invoice status and receipt insert share one SQLite transaction. |
+| **Pay as a guest** | Open the bank transfer / card tab without a Kova account. With Paystack keys, Kova redirects to hosted checkout for bank transfer, card or USSD. Without keys, the tab shows a labelled sandbox account and confirmation control. |
+| **Open a signed receipt** | View a shareable receipt with merchant, item, amount, payment rail, verification QR, canonical payload, truncated signature and JSON download. |
+| **Verify a receipt** | Scan the receipt QR or enter a receipt ID on `/verify`. The public verifier shows a green verified state, a red tampered state, or a not-found result. |
+| **Withdraw to a bank** | Select a Nigerian bank, resolve a 10-digit NUBAN, request a payout and track `PROCESSING`, `SUCCESS` or `FAILED` history. |
+| **Operate in WhatsApp** | Link an account with a `LINK-XXXX` code, create invoices, rename a business, check a balance and receive signed receipt notifications. |
 
-## Two Naira Rails
+---
 
-**Funded Kova Wallet.** A signed-in buyer pays from their Kova Naira balance. `settleInvoice()` runs one `BEGIN IMMEDIATE` transaction: conditional debit, merchant credit, invoice update and receipt insert. Repeated calls return the existing receipt instead of charging twice. Self-payment and insufficient balances are rejected.
+## How it meets the category
 
-**Guest bank transfer / card.** A payer without a Kova account can open the same link. When Paystack credentials are absent, Kova shows a deterministic `Kova Sandbox Bank` account and a clearly labelled **Simulate bank confirmation** button. With Paystack configured, Kova creates an NGN hosted checkout through Paystack and settles only after verifying the transaction through either the signed `charge.success` webhook or the return callback at `POST /api/payments/verify`. Both paths check reference ownership, NGN currency and exact kobo amount. The live integration uses Paystack hosted checkout; it does not claim to create dynamic NUBAN accounts itself.
+| Zura Hack check | In Kova | Check it |
+| --- | --- | --- |
+| **Fintech & payments track** | Covers the merchant payment loop end to end: quote, share, collect Naira, prove settlement and withdraw. | [`lib/services/settlement.ts`](lib/services/settlement.ts), [`docs/submission.md`](docs/submission.md) |
+| **Impact** | Separates the person collecting an item from the person paying, removes manual account entry and gives staff a verification screen without the owner's bank login. | [The problem](#the-problem), [`components/workspace/Verify.tsx`](components/workspace/Verify.tsx) |
+| **Execution** | Typed Next.js application, atomic ledger, real ML-DSA-65 signing and verification, signed webhooks, gateway adapters and 11 automated checks. | [`scripts/test-kova.mjs`](scripts/test-kova.mjs), [`PROOFS.md`](PROOFS.md) |
+| **Design** | Preserves Kova's paper, forest-green and lime visual language across the landing page, merchant desk, checkout, receipt and verifier. | [`docs/readme/`](docs/readme), [`docs/walkthrough.md`](docs/walkthrough.md) |
+| **Pitch** | The counter story, demo accounts, exact routes and recommended talking points are documented for a short walkthrough. | [`docs/submission.md`](docs/submission.md), [`docs/walkthrough.md`](docs/walkthrough.md) |
 
-## ML-DSA-65 Receipts
+---
 
-Kova uses **ML-DSA-65** from NIST FIPS 204 for receipt signatures. It is receipt cryptography, not a token, not a wallet, and not a blockchain layer.
+## How it works
 
-- **Canonical payload**: sorted-key JSON encoded as UTF-8.
-- **Signed fields**: `amountKobo`, `invoiceId`, `merchant`, `receiptId`, `status`, `timestamp`.
-- **Context**: `kova-receipt-v1`.
-- **Key size**: 1,952-byte public key and 4,032-byte secret key.
-- **Key storage**: `PQC_PUBLIC_KEY_BASE64` and `PQC_SECRET_KEY_BASE64` take precedence; otherwise one keypair is generated once and stored in the SQLite `meta` table for zero-setup demos.
-- **Key discovery**: `GET /api/pqc` and `GET /.well-known/kova-pqc.json` publish the active public key and metadata.
-- **Verification**: Kova recomputes the canonical payload, verifies the signature and checks every field against the stored invoice and receipt. Editing an amount, merchant, timestamp or status invalidates the receipt.
+1. The merchant creates an invoice for an item and exact Naira amount. Kova validates the amount in integer kobo and stores the invoice as `PENDING`.
+2. Kova returns a payment link (`/pay/INV-XXXX`) and QR code. A linked merchant can trigger the same `createInvoice()` service from WhatsApp.
+3. The buyer or proxy payer opens checkout and sees the business name, item description and locked total.
+4. The payer chooses **Kova Wallet** or **Bank transfer / Card**. Wallet settlement runs atomically. The guest rail either starts a labelled sandbox confirmation or redirects to Paystack hosted checkout.
+5. On settlement, Kova debits the buyer or records the gateway reference, credits the merchant, marks the invoice `SETTLED`, builds the canonical receipt payload and signs it with ML-DSA-65 in the same transaction.
+6. Staff open `/verify`, scan the receipt QR or enter the receipt ID. Kova checks the signature and cross-checks the signed fields against the settled invoice.
 
-The verifier's **Test tamper detection** control sends an altered amount against the stored signature so a judge can watch the check fail. It does not mutate the saved receipt.
+### Architecture
 
-## Architecture
+```mermaid
+flowchart TB
+    Merchant([Merchant]) --> UI
+    Buyer([Buyer or proxy payer]) --> UI
+    Staff([Counter staff]) --> UI
+    WhatsAppUser([WhatsApp user]) --> Twilio
 
-![Kova Web2 architecture](docs/architecture.svg)
+    subgraph Browser["Browser"]
+        UI["Next.js pages: landing, dashboard, checkout, receipt, verify"]
+    end
 
-The product is a single Next.js application with four layers:
+    subgraph Server["Next.js server"]
+        API["API routes and session auth"]
+        WhatsAppAPI["WhatsApp webhook and simulator"]
+        Services["Shared services: invoices, settlement, receipts, payouts, WhatsApp"]
+        Ledger[("SQLite ledger: users, invoices, receipts, payouts, meta")]
+        Crypto["ML-DSA-65 signing and verification"]
+        Keys["Public key: /api/pqc and /.well-known/kova-pqc.json"]
+        API <--> Services
+        WhatsAppAPI <--> Services
+        Services <--> Ledger
+        Services <--> Crypto
+        Crypto --> Keys
+    end
 
-- **Pages and route handlers** in `app/` serve the public site, authenticated workspace and JSON API.
-- **Shared services** in `lib/services/` own users, invoices, settlement, receipts, payouts and WhatsApp commands.
-- **Persistence** is local SQLite through Node 22's built-in `node:sqlite`, with integer kobo balances and an internal `meta` table.
-- **Optional adapters** wrap Paystack and Twilio. Without credentials, the app stays in an explicitly labelled sandbox mode.
+    subgraph Gateways["Optional live gateways"]
+        Paystack["Paystack: hosted NGN checkout, banks, NUBAN resolution, transfers"]
+        Twilio["Twilio: WhatsApp inbound webhook and outbound replies"]
+    end
 
-See [docs/architecture.md](docs/architecture.md) for data flows, schema, failure handling and security boundaries.
+    UI -->|JSON and form requests| API
+    Twilio -->|POST /api/webhooks/whatsapp| WhatsAppAPI
+    Services -->|Initialize, verify and transfer| Paystack
+    Paystack -->|Signed webhook POST /api/webhooks/paystack| API
+    Services -->|Outbound WhatsApp messages| Twilio
+```
 
-## Stack
+Kova runs as one Node.js application. Next.js pages and API routes call a shared service layer, so the web dashboard, WhatsApp handler, tests and payment callbacks use the same invoice and settlement logic. The server owns the ledger, the ML-DSA-65 secret key and gateway secrets. The browser never sees the signing secret or Paystack secret key.
 
-| Layer | Choice |
+### One invoice, step by step
+
+[`lib/services/settlement.ts`](lib/services/settlement.ts) owns the settlement path. [`lib/pqc.ts`](lib/pqc.ts) owns key loading, canonical signing and verification. [`lib/services/receipts.ts`](lib/services/receipts.ts) cross-checks the signed receipt against the settled invoice.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Merchant
+    actor Payer as Buyer or proxy payer
+    actor Staff as Counter staff
+    participant App as Kova
+    participant Ledger as SQLite
+    participant Paystack as Paystack (optional)
+
+    Merchant->>App: Create invoice: Senator Native Wear, ₦25,000
+    App->>Ledger: INSERT invoice (PENDING)
+    App-->>Merchant: Payment link + QR code
+    Merchant-->>Payer: Share link, QR or WhatsApp message
+    Payer->>App: Open /pay/INV-XXXX
+    alt Kova Wallet
+        Payer->>App: Pay from funded wallet
+        App->>Ledger: BEGIN IMMEDIATE; debit buyer, credit merchant, mark SETTLED, insert receipt
+    else Guest bank transfer / card
+        App->>Paystack: Initialize hosted checkout
+        Paystack-->>Payer: Bank transfer, card or USSD checkout
+        Paystack->>App: Signed charge.success webhook or return callback verification
+        App->>Ledger: Verify reference, NGN currency and exact amount; settle idempotently
+    end
+    App->>App: Canonical JSON -> ML-DSA-65 sign (context kova-receipt-v1)
+    App-->>Payer: Receipt link + verification QR
+    Staff->>App: Scan QR or enter receipt ID on /verify
+    App-->>Staff: VERIFIED & SETTLED or TAMPERED RECEIPT
+```
+
+| Action | Stored record |
 | --- | --- |
-| Runtime | Node.js 22 (requires `node:sqlite`) |
-| Web app | Next.js 15.5, React 19, TypeScript |
-| Styling | Existing Kova CSS system with Tailwind/PostCSS tooling |
-| Database | SQLite via `node:sqlite`, WAL mode, foreign keys on |
-| Receipt crypto | `@noble/post-quantum` 0.7.1, ML-DSA-65 (FIPS 204) |
-| Hashing | `@noble/hashes`, Node `crypto` for scrypt PIN hashes, HMAC and signatures |
-| QR codes | `qrcode` |
-| External rails (optional) | Paystack for NGN checkout, bank resolution and transfers; Twilio for WhatsApp |
+| Issue invoice | `invoices.id = INV-XXXX`, `status = PENDING`, `amount_kobo` |
+| Settle payment | `invoices.status = SETTLED`, `payment_rail`, `gateway_ref`, `payer_*`, `settled_at` |
+| Issue receipt | `receipts.id = RCP-XXXX`, canonical payload, Base64 ML-DSA-65 signature, key ID |
+| Verify receipt | Signature check plus field-by-field comparison against the settled invoice |
 
-## Run Locally
+The wallet path and guest rail both converge on `settleInvoice()`. A repeated settlement call for a `SETTLED` invoice returns the existing receipt ID with `alreadySettled: true` instead of charging or crediting twice.
 
-Requirements: Node.js 22.5 or newer, npm and Git.
+---
+
+## States of an invoice
+
+Pending, settled. These are application states stored in the `invoices` table. A pending invoice can be paid once by Kova Wallet or the guest rail. Once settled, it has exactly one receipt row and cannot be settled again. A merchant withdrawal has its own separate payout states: `PROCESSING`, `SUCCESS` and `FAILED`.
+
+---
+
+## Payment rails
+
+| Rail | How it works | What the user sees |
+| --- | --- | --- |
+| **Kova Wallet** | A signed-in buyer pays from their pre-funded Naira balance. The debit, merchant credit, invoice update and receipt insert run inside one SQLite `BEGIN IMMEDIATE` transaction. | Instant settlement, no external gateway call, immediate signed receipt. Demo buyer accounts start with ₦100,000 and can top up ₦50,000 at a time. |
+| **Guest bank transfer / card** | A payer without a Kova account opens the same invoice. With Paystack keys, Kova initializes hosted checkout for bank transfer, card or USSD. Settlement arrives through the signed `charge.success` webhook or the browser return callback (`POST /api/payments/verify`). | Paystack's hosted NGN checkout when configured; otherwise a clearly labelled sandbox account and **Simulate bank confirmation** button. |
+
+Paystack is optional. Without credentials, the guest rail, NUBAN resolution and payouts run in documented sandbox mode. With credentials, Kova uses Paystack bank listing, NUBAN resolution, hosted checkout, callback verification, transfer recipients and pending-payout reconciliation. The `/api/health` route reports whether Paystack is configured and whether the key is `test` or `live`.
+
+---
+
+## Technology
+
+| Technology | Where Kova uses it |
+| --- | --- |
+| **ML-DSA-65 (NIST FIPS 204)** | Receipt signing and verification through `@noble/post-quantum`. Kova signs the UTF-8 bytes of sorted-key JSON with context `kova-receipt-v1`. Public metadata is exposed at [`/api/pqc`](app/api/pqc/route.ts) and [`/.well-known/kova-pqc.json`](app/.well-known/kova-pqc.json/route.ts). |
+| **Next.js 15.5 and React 19** | Landing page, authentication, merchant desk, buyer checkout, receipt view, public verifier, withdrawal desk and WhatsApp simulator. |
+| **Node.js 22 SQLite** | Built-in `node:sqlite` in WAL mode with foreign keys, integer kobo arithmetic, conditional balance updates and `BEGIN IMMEDIATE` transactions. |
+| **Paystack** | Hosted NGN checkout, signed `charge.success` webhooks, bank listing, NUBAN resolution, transfers and `/transfer/verify/:reference` reconciliation. |
+| **Twilio** | Signed WhatsApp inbound webhooks, account linking, invoice commands, balance lookup and outbound receipt notifications. |
+| **QR code generation** | Payment links and receipt verification links are rendered as scannable QR data URLs with `qrcode`. |
+
+To generate an explicit receipt keypair instead of the zero-config SQLite-stored keypair, run `npm run keys` and place the three printed `PQC_*` values in `.env.local` or the deployment secret store.
+
+---
+
+## Security model
+
+### What stops each mismatch
+
+| Case | What Kova can establish | What it can't establish |
+| --- | --- | --- |
+| A receipt amount or field is edited | The edited canonical payload produces a different byte sequence, so the stored ML-DSA-65 signature fails verification. | A perfectly valid receipt from a different merchant still needs a human check that the business name is the one you meant to pay. |
+| A screenshot is fabricated | A screenshot has no valid Kova signature or matching settled invoice record. Staff verifying through `/verify` do not rely on the image. | Kova cannot stop someone from photographing a valid receipt and reusing it for a different transaction. Each receipt is tied to its invoice ID, merchant and amount. |
+| A Paystack webhook body is altered | Kova checks the `x-paystack-signature` HMAC-SHA512 against the raw request body before processing. | Kova trusts Paystack's signed event and account configuration. It does not independently operate bank settlement finality. |
+| A Paystack callback references the wrong bill, currency or amount | `POST /api/payments/verify` and the webhook reject a mismatched reference, non-NGN currency or amount that differs from the invoice. | Kova cannot recover funds sent outside the invoice flow or reverse a bank transfer on its own. |
+| A payment or webhook is replayed | Settlement is idempotent. A `SETTLED` invoice returns its existing receipt; payout transitions are guarded by payout ID and transfer reference. | Duplicate WhatsApp notifications or gateway retries may still arrive; they do not create a second receipt or a second debit. |
+| A withdrawal transfer fails | Immediate failure or a later failed/reversed webhook marks the payout `FAILED` and restores the merchant balance in a transaction. | A transfer reported as `pending` stays `PROCESSING` until a webhook or verified status check confirms the result. |
+| The database receipt row is changed | Verification recomputes sorted-key JSON, checks canonical form, verifies the signature and compares every signed field with the settled invoice row. | Anyone holding the server's ML-DSA-65 secret key or filesystem can sign or alter the local database. Protect deployment secrets and the SQLite file. |
+| Twilio sends a forged webhook | Kova validates `X-Twilio-Signature` against the public URL and sorted form fields when Twilio is configured. | Kova trusts Twilio's request signature and your configured public URL; it does not verify the human behind a WhatsApp account. |
+
+---
+
+## Receipts: check them yourself
+
+### One paid invoice, from start to finish
+
+The repository seeds one settled invoice, `Senator Native Wear` for **₦25,000**, and one pending invoice, `Ankara Two-Piece` for **₦18,000**. The settled invoice is paid by the demo buyer from Kova Wallet and receives a real ML-DSA-65 receipt.
+
+Run the seed and start the app:
 
 ```powershell
 npm ci
@@ -128,7 +249,161 @@ npm run seed
 npm run dev
 ```
 
-Open <http://localhost:3000>. Use the login page's judge demo buttons or the accounts above. `npm run seed` creates one settled invoice with a receipt and one pending invoice; it skips seeding when invoices already exist.
+The seed prints the receipt ID and the exact `/receipt/RCP-XXXX` and `/verify/RCP-XXXX` paths. Open either route to inspect the signed receipt and verification result.
+
+The canonical payload uses sorted keys, for example:
+
+```json
+{"amountKobo":2500000,"invoiceId":"INV-8492","merchant":"Adeola Tailoring Studio","receiptId":"RCP-9921","status":"SETTLED","timestamp":"2026-12-18T10:15:00.000Z"}
+```
+
+The receipt page exposes the stored payload and full Base64 signature in **Inspect seal**. The signing public key is available at:
+
+- `GET /api/pqc`
+- `GET /.well-known/kova-pqc.json`
+
+The response declares `ML-DSA-65`, `NIST FIPS 204`, the key ID, Base64 public key, `kova-receipt-v1` context and sorted-key JSON canonicalization.
+
+<img src="docs/readme/receipt-desktop.png" alt="Kova signed receipt with verification QR and seal inspector" width="860">
+
+### Checkout adapter tests
+
+The committed repository has no recorded live payment and ships no Paystack or Twilio credentials. Test 10 in [`scripts/test-kova.mjs`](scripts/test-kova.mjs) runs the full Paystack and Twilio adapter contracts against a local HTTP mock: bank listing, NUBAN resolution, transaction initialization and verification, signed webhook validation, receipt delivery with a guest payer phone, payout reconciliation and refund on failure, plus Twilio signature checking and outbound error handling. `npm test` runs that suite without contacting either provider.
+
+When an operator supplies keys and configures webhooks, the same routes switch from labelled sandbox mode to Paystack hosted checkout and Twilio WhatsApp delivery. `/api/health` reports the active state.
+
+### Checks that should fail
+
+| Check | Expected result | Evidence |
+| --- | --- | --- |
+| Edit the signed amount in the tamper test on `/verify` | Signature fails and the page shows **TAMPERED RECEIPT**. | [Tamper test in PROOFS.md](PROOFS.md#tamper-test-proof), [`lib/services/receipts.ts`](lib/services/receipts.ts) |
+| Mutate the stored canonical payload or a signed field | Verification rejects the receipt. | Test 5 in [`scripts/test-kova.mjs`](scripts/test-kova.mjs) |
+| Pay a settled invoice twice | No second debit or receipt; the existing receipt is returned with `alreadySettled: true`. | Test 4 in [`scripts/test-kova.mjs`](scripts/test-kova.mjs) |
+| Alter a Paystack or Twilio webhook body | Signature validation rejects the request. | Test 9 in [`scripts/test-kova.mjs`](scripts/test-kova.mjs) |
+| Supply a wrong Paystack callback reference, currency or amount | Verification rejects the mismatch and leaves the invoice pending. | [`app/api/payments/verify/route.ts`](app/api/payments/verify/route.ts), Test 10 |
+| Withdraw more than the merchant balance or fail a transfer | Request is rejected or the payout becomes `FAILED` and the balance is restored. | Test 7 and Test 10 in [`scripts/test-kova.mjs`](scripts/test-kova.mjs) |
+
+---
+
+## Verify it yourself
+
+**1. Run the automated checks.**
+
+```powershell
+npm ci
+npm test
+npm run build
+```
+
+`npm test` runs eleven Node checks plus `tsc --noEmit`. The checks cover kobo parsing, signup and PIN hashing, invoice creation, atomic wallet settlement, ML-DSA-65 verification and tamper detection, sandbox bank settlement, withdrawals, WhatsApp linking and commands, webhook signatures, live gateway adapter contracts against a local HTTP server, and a source guard for the Web2-only repository.
+
+**2. Run the counter flow.**
+
+```powershell
+npm run seed
+npm run dev
+```
+
+Open <http://localhost:3000/login>, choose **Demo merchant**, create a ₦25,000 invoice, then open the payment link as **Demo buyer** and pay with Kova Wallet. Open `/verify`, scan or enter the receipt ID, and click **Test tamper detection**.
+
+**3. Inspect the proof matrix.** See [PROOFS.md](PROOFS.md) for the receipt payload, signature sequence, tamper test, atomic ledger, withdrawal and WhatsApp checks, and the sandbox disclosure.
+
+---
+
+## Demo accounts and endpoints
+
+| Item | Value |
+| --- | --- |
+| App (local) | `http://localhost:3000` |
+| Merchant demo | Adeola Adebayo · Adeola Tailoring Studio · `0803 000 0001` · PIN `1234` · ₦45,000.00 |
+| Buyer demo | Chidi Okafor · `0803 000 0002` · PIN `1234` · ₦100,000.00 |
+| Public key metadata | `GET /api/pqc` and `GET /.well-known/kova-pqc.json` |
+| Health and adapter status | `GET /api/health` |
+| Paystack webhook | `POST /api/webhooks/paystack` |
+| Twilio WhatsApp webhook | `POST /api/webhooks/whatsapp` |
+| WhatsApp sandbox number | `14155238886` until `WHATSAPP_BOT_NUMBER` or `TWILIO_WHATSAPP_FROM` is changed |
+
+The login page creates both judge accounts on first use. New buyer signups also start with ₦100,000 in demo credit. Merchant accounts receive a `LINK-XXXX` code and a pre-filled `wa.me` deep link for WhatsApp.
+
+---
+
+## Try it
+
+1. Open the app and choose **Demo merchant**. Create an invoice for `Senator Native Wear` and `25000`. Kova returns a payment link and QR code.
+2. Open the payment link in a second browser or private window. Choose **Demo buyer** on `/login`, or sign in with the buyer demo details.
+3. On `/pay/INV-XXXX`, choose **Kova Wallet** and pay. The buyer balance falls by ₦25,000, the merchant balance rises by ₦25,000 and a signed receipt opens.
+4. Open `/verify`, enter the receipt ID or scan its QR. Confirm **VERIFIED & SETTLED**, then click **Test tamper detection** to see **TAMPERED RECEIPT** without modifying the stored receipt.
+5. Visit `/dashboard/withdraw` as the merchant to resolve a NUBAN and request a payout. Visit `/dashboard/whatsapp` to link via deep link or test commands in the local simulator.
+
+The [judge's guide](JUDGE.md) has a shorter walkthrough, and [docs/walkthrough.md](docs/walkthrough.md) has the full demo script.
+
+---
+
+## Tech stack: what is used where
+
+| Layer | Technology | Code |
+| --- | --- | --- |
+| Web and API | Next.js 15.5, React 19, TypeScript | [app](app), [components](components) |
+| Ledger and persistence | Node 22 `node:sqlite`, WAL mode, integer kobo | [`lib/db.ts`](lib/db.ts), [`lib/services/settlement.ts`](lib/services/settlement.ts) |
+| Receipt cryptography | `@noble/post-quantum` ML-DSA-65, `@noble/hashes` | [`lib/pqc.ts`](lib/pqc.ts), [`lib/services/receipts.ts`](lib/services/receipts.ts) |
+| QR codes | `qrcode` | [`lib/qr.ts`](lib/qr.ts) |
+| Payments | Paystack adapter, bank resolver, payout reconciliation | [`lib/paystack.ts`](lib/paystack.ts), [`lib/banks.ts`](lib/banks.ts), [`lib/services/payouts.ts`](lib/services/payouts.ts) |
+| Messaging | Twilio adapter and WhatsApp command service | [`lib/twilio.ts`](lib/twilio.ts), [`lib/services/whatsapp.ts`](lib/services/whatsapp.ts) |
+| Test suite | Node test runner, TypeScript compiler and local HTTP mock | [`scripts/test-kova.mjs`](scripts/test-kova.mjs), [`scripts/seed-demo.mjs`](scripts/seed-demo.mjs) |
+
+---
+
+## API reference
+
+All API routes use the Node.js runtime. Authenticated routes read the `kova_session` HttpOnly cookie. Error responses use `{ "error": "Human-readable message", "code": "machine_readable_code" }`. See [docs/api.md](docs/api.md) for payloads, status codes and webhook verification details.
+
+| Route | Input and result |
+| --- | --- |
+| `GET /api/health` | Returns service status, database mode, ML-DSA-65 key metadata, Paystack configured/test/live state and WhatsApp configured state. |
+| `GET /api/pqc`, `GET /.well-known/kova-pqc.json` | Public ML-DSA-65 key metadata, key ID, context and canonicalization method. |
+| `POST /api/auth/signup` | Creates a merchant or buyer with normalized Nigerian phone, hashed PIN, demo credit for buyers and a WhatsApp link code for merchants. |
+| `POST /api/auth/login`, `POST /api/auth/demo`, `POST /api/auth/logout`, `GET /api/auth/me` | Session login, judge demo sign-in, logout and current-user lookup. |
+| `GET /api/invoices`, `POST /api/invoices` | Lists the user's invoices; creates a pending invoice and returns its payment URL and QR data URL. |
+| `GET /api/invoices/:id`, `POST /api/invoices/:id/pay` | Public checkout lookup; authenticated atomic Kova Wallet payment with idempotent receipt return. |
+| `POST /api/payments/initialize` | Starts the guest rail: Paystack hosted checkout when configured, or a labelled sandbox virtual account. |
+| `POST /api/payments/verify` | Verifies a Paystack return callback reference, NGN currency and exact kobo amount before settling. |
+| `POST /api/payments/sandbox-confirm` | Completes the labelled sandbox guest rail when Paystack is absent or `KOVA_SANDBOX=1`. |
+| `GET /api/receipts/:id`, `POST /api/receipts/verify` | Public receipt lookup with verification QR; signature and field verification with optional tamper test. |
+| `GET /api/banks`, `POST /api/banks/resolve` | Lists Nigerian NUBAN banks (live Paystack list with fallback) and resolves a 10-digit account number. |
+| `GET /api/payouts`, `POST /api/payouts` | Merchant payout history with pending-transfer reconciliation; atomic debit and bank transfer request. |
+| `POST /api/wallet/topup` | Adds demo credit to a buyer wallet up to the configured ceiling. |
+| `GET /api/whatsapp/status`, `POST /api/whatsapp/simulate` | WhatsApp link state and local command simulator using the real handler. |
+| `POST /api/webhooks/whatsapp` | Signed Twilio form webhook returning TwiML replies for linking, invoices, business rename, balance and greetings. |
+| `POST /api/webhooks/paystack` | Signed Paystack events for `charge.success`, `transfer.success`, `transfer.failed` and `transfer.reversed`. |
+
+---
+
+## Repository
+
+| Path | What's in it |
+| --- | --- |
+| [`app/`](app) | Next.js pages, route handlers, public verification metadata, webhooks and styles. |
+| [`components/`](components) | Landing sections and workspace screens for auth, dashboard, checkout, receipt, verifier, withdrawals and WhatsApp. |
+| [`lib/`](lib) | SQLite schema and transactions, money and phone parsing, ML-DSA-65 signing, QR helpers, Paystack and Twilio adapters, and shared services. |
+| [`scripts/`](scripts) | Demo seeding, key generation and the 11-check test suite. |
+| [`docs/`](docs) | Architecture, API reference, operations guide, submission write-up, walkthrough and committed screenshots. |
+| [`public/`](public) | Kova mark, fonts and static assets. |
+
+The [project plan](projectplan.md) records the product thesis, scope and trade-offs. [JUDGE.md](JUDGE.md) is the fast review path. [PROOFS.md](PROOFS.md) holds the reproducible proof matrix.
+
+---
+
+## Run locally
+
+Use Node.js **22.5 or newer** (Node 22.22.2 was used for the recorded build) and npm. From the repository root:
+
+```powershell
+npm ci
+npm run seed
+npm run dev
+```
+
+Open <http://localhost:3000>. `.env.local` is optional for the local sandbox demo; copy [`.env.example`](.env.example) only when you need to override defaults or add Paystack/Twilio credentials. Configuration details are in [docs/operations.md](docs/operations.md).
 
 Production-style local check:
 
@@ -140,61 +415,32 @@ npm start
 
 Health check: <http://localhost:3000/api/health>
 
-## Configuration
+On Vercel, SQLite writes to `/tmp/kova.sqlite`, which is ephemeral and per-instance. Use a single persistent Node host with a mounted disk for a lasting demo database, or migrate to Postgres before multi-instance production use.
 
-Copy `.env.example` to `.env.local` only when you need to override defaults. Everything is optional for the local sandbox demo.
+---
 
-| Variable | Purpose |
-| --- | --- |
-| `NEXT_PUBLIC_APP_URL` | Base URL used in payment links, QR codes, receipt links and WhatsApp replies |
-| `SESSION_SECRET` | Cookie signing secret; generated into SQLite when omitted |
-| `PQC_KEY_ID`, `PQC_PUBLIC_KEY_BASE64`, `PQC_SECRET_KEY_BASE64` | ML-DSA-65 receipt signing keypair |
-| `KOVA_DB_PATH` | SQLite file path; defaults to `.data/kova.sqlite`, or `/tmp/kova.sqlite` on Vercel |
-| `PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `PAYSTACK_BASE_URL` | Live Paystack checkout, bank resolution and payouts |
-| `KOVA_SANDBOX` | Set `1` to keep sandbox bank confirmation available even when Paystack keys exist |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`, `WHATSAPP_BOT_NUMBER` | Twilio WhatsApp webhook and outbound replies |
-| `TWILIO_API_BASE_URL` | Optional Twilio API base override for a proxy or local mock server |
-| `KOVA_DISABLE_DEMO` | Set `1` to disable judge demo sign-in |
-| `KOVA_COOKIE_INSECURE` | Set `1` only for local HTTP testing behind a proxy |
+## What's next
 
-## Current Status And Limits
+- Replace SQLite with Postgres and row-level locking for multi-instance deployments.
+- Add merchant-verified Paystack onboarding and scheduled reconciliation jobs.
+- Add staff sub-accounts with limited receipt-verifier access.
+- Add multi-item invoices, partial payments, refunds and split payments.
+- Publish a key-ID history and rotation process for receipt verification keys.
+- Add downloadable settlement reports and accounting exports.
+- Add WhatsApp catalogue and catalogue-linked invoices after the core flow is stable.
 
-- **Sandbox by default.** No Paystack or Twilio credentials ship with this repository. The bank-transfer tab, bank account resolver and payout rail run in labelled sandbox mode until an operator supplies real keys.
-- **Live adapters are implemented and mock-tested.** `npm test` exercises Paystack bank listing, NUBAN resolution, transaction initialization/verification, payout reconciliation and signed webhooks, plus Twilio signature validation and outbound delivery against a local HTTP mock. Real payment and messaging still require an operator's Paystack and Twilio credentials.
-- **Live checkout is Paystack hosted checkout.** The repository does not claim direct NUBAN issuance, card acquiring or USSD aggregation outside Paystack.
-- **WhatsApp delivery depends on Twilio.** Without credentials, outbound messages are simulated in server logs and the `/dashboard/whatsapp` simulator exercises the same command service locally.
-- **SQLite is a demo store.** Vercel's filesystem is ephemeral and writes SQLite to `/tmp`; use a single persistent Node host for a lasting demo database, or migrate to Postgres before multi-instance production.
-- **Receipt scope.** An ML-DSA-65 receipt proves that Kova signed the listed settlement record. It does not prove independent bank finality, and it does not replace Paystack or bank reconciliation.
-- **Problem data.** The working notes supplied industry fraud totals from third-party reports, but those figures were not independently verified before this build. The public write-up describes the merchant workflow rather than repeating unverified numbers.
-
-## Documentation
-
-| Document | What it covers |
-| --- | --- |
-| [JUDGE.md](JUDGE.md) | Fast judge path, demo accounts, what to inspect and how claims map to code |
-| [PROOFS.md](PROOFS.md) | Reproducible checks for settlement, signatures, withdrawals and WhatsApp |
-| [docs/architecture.md](docs/architecture.md) | System layers, data model, flows, crypto and security boundaries |
-| [docs/api.md](docs/api.md) | Route reference, payloads, status codes and webhook verification |
-| [docs/operations.md](docs/operations.md) | Environment setup, sandbox/live gateway configuration and deployment notes |
-| [docs/submission.md](docs/submission.md) | Hackathon write-up ready for the submission form |
-| [docs/walkthrough.md](docs/walkthrough.md) | Step-by-step demo script with exact routes and talking points |
-| [projectplan.md](projectplan.md) | Product thesis, scope, build decisions and post-hackathon roadmap |
-
-## Screens
-
-| | |
-| --- | --- |
-| ![Merchant dashboard](docs/readme/dashboard-desktop.png) | ![Customer checkout](docs/readme/checkout-desktop.png) |
-| Merchant dashboard | Customer checkout |
-| ![Signed receipt](docs/readme/receipt-desktop.png) | ![Receipt verifier](docs/readme/verify-desktop.png) |
-| Signed receipt | Public verifier |
+---
 
 ## Credits
 
-- Host Grotesk typeface, licensed under the SIL Open Font License (`public/fonts/HostGrotesk-OFL.txt`).
-- Next.js, React, `@noble/post-quantum`, `@noble/hashes` and `qrcode`.
-- AI coding assistance was used during the hackathon window for implementation, checks and documentation.
+Host Grotesk typeface, licensed under the SIL Open Font License (`public/fonts/HostGrotesk-OFL.txt`). Kova uses Next.js, React, `@noble/post-quantum`, `@noble/hashes`, `qrcode`, Paystack and Twilio. See [package.json](package.json) for versions. AI coding assistance was used during the hackathon window for implementation, checks and documentation.
+
+---
+
+## Team
+
+Kova is a Zura Hack: Beta Edition entry by [@eminentcodes](https://github.com/eminentcodes).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE).
